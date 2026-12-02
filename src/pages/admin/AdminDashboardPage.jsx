@@ -7,6 +7,7 @@ import { apiService, downloadJson, getAccessibleClasses } from '../../services/a
 import { AdminLayout } from '../../layouts/AdminLayout';
 import { LoginPage } from './LoginPage';
 import { OverviewPage } from './OverviewPage';
+import { RegistrationsPage } from './RegistrationsPage';
 import { DirectoryPage } from './DirectoryPage';
 import { ClassesPage } from './ClassesPage';
 import { UsersAccessPage } from './UsersAccessPage';
@@ -16,7 +17,7 @@ import { HtmlBuilderPage } from './HtmlBuilderPage';
 import { BackupRecoveryPage } from './BackupRecoveryPage';
 import { SettingsPage } from './SettingsPage';
 
-export function AdminDashboardPage() {
+export function AdminDashboardPage({ initialAuthMode = 'login' }) {
   const { session, isAuthenticated, isSuperAdmin } = useAuth();
   const { adminData, loadingAdmin } = useAppData();
   const { toast } = useToast();
@@ -45,13 +46,13 @@ export function AdminDashboardPage() {
   }, [classes, selectedClassId, selectedSubjectId]);
 
   useEffect(() => {
-    if (!isSuperAdmin && ['directory', 'teachers', 'data'].includes(section)) {
+    if (!isSuperAdmin && ['registrations', 'directory', 'teachers', 'data'].includes(section)) {
       setSection('overview');
     }
   }, [isSuperAdmin, section]);
 
   if (!isAuthenticated) {
-    return <LoginPage />;
+    return <LoginPage initialMode={initialAuthMode} />;
   }
 
   if (loadingAdmin && !adminData) {
@@ -108,6 +109,9 @@ export function AdminDashboardPage() {
           onSelectClass={setSelectedClassId}
           onQuickAction={handleQuickAction}
         />
+      )}
+      {section === 'registrations' && isSuperAdmin && (
+        <RegistrationsPage onNavigate={setSection} />
       )}
       {section === 'directory' && isSuperAdmin && (
         <DirectoryPage onNavigateToUsers={() => setSection('teachers')} />

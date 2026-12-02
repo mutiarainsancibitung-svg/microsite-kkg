@@ -23,16 +23,21 @@ const KL_CONFIG = {
   MAX_AUDIT_LOG: 200,
   MAX_ACCOUNT_HISTORY: 250,
   MAX_RECOVERY_POINTS: 15,
+  OTP_TTL_MINUTES: 15,
   // Opsional: isi ID manual jika ingin mengikat ke Spreadsheet/Folder tertentu.
   // Jika dikosongkan, sistem menyimpan ID otomatis ke ScriptProperties saat setupDatabase().
   MANUAL_SPREADSHEET_ID: '',
   MANUAL_DRIVE_ROOT_ID: ''
 };
 
+let KL_SCHEMA_READY_ = false;
+
 const KL_SHEETS = {
   AppConfig: ['key', 'value', 'updatedAt'],
-  TeacherDirectory: ['id', 'name', 'nip', 'phone', 'notes', 'isActive', 'createdAt', 'updatedAt'],
-  Teachers: ['id', 'teacherDirectoryId', 'name', 'username', 'passwordHash', 'isActive', 'classIdsJson', 'homeroomClassIdsJson', 'createdAt', 'updatedAt', 'lastLoginAt'],
+  TeacherDirectory: ['id', 'name', 'nip', 'phone', 'notes', 'isActive', 'createdAt', 'updatedAt', 'schoolName', 'teacherRole', 'email'],
+  Teachers: ['id', 'teacherDirectoryId', 'name', 'username', 'passwordHash', 'isActive', 'classIdsJson', 'homeroomClassIdsJson', 'createdAt', 'updatedAt', 'lastLoginAt', 'email'],
+  TeacherRegistrations: ['id', 'name', 'schoolName', 'teacherRole', 'phone', 'nip', 'email', 'status', 'rejectionReason', 'notes', 'createdAt', 'reviewedAt', 'reviewedBy', 'directoryTeacherId', 'teacherAccountId'],
+  PasswordResets: ['id', 'userId', 'userType', 'email', 'otpHash', 'expiresAt', 'usedAt', 'attempts', 'createdAt'],
   Classes: ['id', 'name', 'homeroomTeacherId', 'teacherName', 'academicYear', 'description', 'color', 'icon', 'order', 'updatedAt'],
   Subjects: ['id', 'classId', 'name', 'description', 'icon', 'color', 'order', 'updatedAt'],
   Buttons: ['id', 'classId', 'subjectId', 'parentId', 'nodeType', 'contentMode', 'name', 'url', 'slug', 'sitePageId', 'siteSlug', 'icon', 'color', 'isActive', 'openNewTab', 'order', 'clickCount', 'updatedAt'],
@@ -47,12 +52,13 @@ const KL_SHEETS = {
 
 /**
  * Jalankan fungsi ini satu kali dari Editor Apps Script untuk membuat
- * Google Spreadsheet (13 sheet), folder Google Drive, dan akun awal Super Admin.
+ * Google Spreadsheet (15 sheet), folder Google Drive, dan akun awal Super Admin.
  */
 function setupDatabase() {
   const ss = getOrCreateSpreadsheet_();
   const folders = getOrCreateStorageFolders_();
   ensureDefaultConfig_(ss);
+  KL_SCHEMA_READY_ = true;
   return {
     ok: true,
     spreadsheetId: ss.getId(),
@@ -68,7 +74,12 @@ function getSpreadsheet_() {
   const id = KL_CONFIG.MANUAL_SPREADSHEET_ID || props.getProperty('KL_SPREADSHEET_ID');
   if (id) {
     try {
-      return SpreadsheetApp.openById(id);
+      const ss = SpreadsheetApp.openById(id);
+      if (!KL_SCHEMA_READY_) {
+        ensureAllSheets_(ss);
+        KL_SCHEMA_READY_ = true;
+      }
+      return ss;
     } catch (err) {
       Logger.log('Spreadsheet ID tersimpan tidak dapat dibuka: ' + err.message);
     }
@@ -119,6 +130,15 @@ function ensureAllSheets_(ss) {
         .setBackground('#0F172A')
         .setFontColor('#FFFFFF')
         .setFontWeight('bold');
+    } else if (sheet.getLastColumn() < headers.length) {
+      // Tambah kolom baru di sebelah kanan secara non-destruktif untuk spreadsheet versi sebelumnya
+      const startCol = sheet.getLastColumn() + 1;
+      const missingHeaders = headers.slice(startCol - 1);
+      sheet.getRange(1, startCol, 1, missingHeaders.length)
+        .setValues([missingHeaders])
+        .setBackground('#0F172A')
+        .setFontColor('#FFFFFF')
+        .setFontWeight('bold');
     }
   });
 
@@ -160,6 +180,7 @@ function ensureDefaultConfig_(ss) {
     superAdminId: existingMap.superAdminId || 'super-admin',
     superAdminName: existingMap.superAdminName || 'Super Admin Sekolah',
     superAdminUsername: existingMap.superAdminUsername || 'superadmin',
+    superAdminEmail: existingMap.superAdminEmail || '',
     superAdminPasswordHash: existingMap.superAdminPasswordHash || hashPassword_('admin123'),
     superAdminUpdatedAt: existingMap.superAdminUpdatedAt || now,
     schemaVersion: String(KL_CONFIG.SCHEMA_VERSION),

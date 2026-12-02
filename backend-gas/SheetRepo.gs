@@ -83,6 +83,16 @@ function isSafeUrl_(url) {
   return /^https?:\/\//i.test(String(url || '').trim());
 }
 
+function normalizeTeacherRole_(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (!s) return 'mapel';
+  if (['keduanya', 'dua-duanya', 'dua duanya', 'both', 'semua'].indexOf(s) !== -1 || (s.indexOf('mapel') !== -1 && s.indexOf('wali') !== -1)) {
+    return 'keduanya';
+  }
+  if (s.indexOf('wali') !== -1 || s === 'homeroom') return 'wali_kelas';
+  return 'mapel';
+}
+
 function readFullDb_() {
   const ss = getSpreadsheet_();
   const cfgRows = readSheetObjects_(ss.getSheetByName('AppConfig'), KL_SHEETS.AppConfig);
@@ -92,8 +102,11 @@ function readFullDb_() {
   const directory = readSheetObjects_(ss.getSheetByName('TeacherDirectory'), KL_SHEETS.TeacherDirectory).map((r) => ({
     id: String(r.id),
     name: String(r.name || ''),
+    schoolName: String(r.schoolName || ''),
+    teacherRole: normalizeTeacherRole_(r.teacherRole),
     nip: String(r.nip || ''),
     phone: String(r.phone || ''),
+    email: String(r.email || '').trim().toLowerCase(),
     notes: String(r.notes || ''),
     isActive: boolFromSheet_(r.isActive, true),
     createdAt: String(r.createdAt || nowIso_()),
@@ -105,6 +118,7 @@ function readFullDb_() {
     teacherDirectoryId: String(r.teacherDirectoryId || ''),
     name: String(r.name || ''),
     username: String(r.username || '').toLowerCase(),
+    email: String(r.email || '').trim().toLowerCase(),
     passwordHash: String(r.passwordHash || ''),
     isActive: boolFromSheet_(r.isActive, true),
     classIds: uniqueStrings_(parseJsonSafe_(r.classIdsJson, [])),
@@ -234,6 +248,7 @@ function readFullDb_() {
         id: cfg.superAdminId || 'super-admin',
         name: cfg.superAdminName || 'Super Admin Sekolah',
         username: (cfg.superAdminUsername || 'superadmin').toLowerCase(),
+        email: String(cfg.superAdminEmail || '').trim().toLowerCase(),
         passwordHash: cfg.superAdminPasswordHash || '',
         updatedAt: cfg.superAdminUpdatedAt || nowIso_()
       }
@@ -278,6 +293,7 @@ function normalizeData_(source) {
   data.app.superAdmin.id = String(data.app.superAdmin.id || 'super-admin');
   data.app.superAdmin.name = String(data.app.superAdmin.name || 'Super Admin Sekolah');
   data.app.superAdmin.username = String(data.app.superAdmin.username || 'superadmin').toLowerCase().trim();
+  data.app.superAdmin.email = String(data.app.superAdmin.email || '').trim().toLowerCase();
   data.app.superAdmin.passwordHash = String(data.app.superAdmin.passwordHash || '');
   data.app.superAdmin.updatedAt = String(data.app.superAdmin.updatedAt || now);
 
@@ -285,8 +301,11 @@ function normalizeData_(source) {
   data.teacherDirectory = (Array.isArray(rawDir) ? rawDir : []).map((t, i) => ({
     id: String(t.id || t.id_guru || uid_('directory')),
     name: String(t.name || t.nama || t.nama_guru || 'Guru ' + (i + 1)).trim(),
-    nip: String(t.nip || t.nipNik || t.nip_nik || '').trim(),
+    schoolName: String(t.schoolName || t.asal_sekolah || '').trim(),
+    teacherRole: normalizeTeacherRole_(t.teacherRole || t.peran_guru),
+    nip: String(t.nip || t.nip_nuptk || t.nipNik || t.nip_nik || '').trim(),
     phone: String(t.phone || t.noHp || t.no_hp || '').trim(),
+    email: String(t.email || '').trim().toLowerCase(),
     notes: String(t.notes || t.catatan || '').trim(),
     isActive: t.isActive !== false && !['tidak', 'nonaktif'].includes(String(t.status_aktif || '').toLowerCase()),
     createdAt: String(t.createdAt || now),
@@ -299,6 +318,7 @@ function normalizeData_(source) {
     teacherDirectoryId: String(t.teacherDirectoryId || t.directoryTeacherId || ''),
     name: String(t.name || 'Guru'),
     username: String(t.username || ('guru' + (i + 1))).toLowerCase().trim(),
+    email: String(t.email || '').trim().toLowerCase(),
     passwordHash: String(t.passwordHash || ''),
     isActive: t.isActive !== false,
     classIds: uniqueStrings_(t.classIds),
@@ -315,8 +335,11 @@ function normalizeData_(source) {
       const migratedDir = {
         id: t.teacherDirectoryId || uid_('directory'),
         name: t.name,
+        schoolName: '',
+        teacherRole: 'mapel',
         nip: '',
         phone: '',
+        email: t.email || '',
         notes: 'Migrasi akun',
         isActive: true,
         createdAt: t.createdAt,
@@ -327,6 +350,9 @@ function normalizeData_(source) {
       t.teacherDirectoryId = migratedDir.id;
     } else {
       t.name = dirMap[t.teacherDirectoryId].name;
+      if (dirMap[t.teacherDirectoryId].email) {
+        t.email = dirMap[t.teacherDirectoryId].email;
+      }
     }
   });
 
@@ -435,6 +461,7 @@ function writeFullDb_(db, sections) {
       ['superAdminId', normalized.app.superAdmin.id],
       ['superAdminName', normalized.app.superAdmin.name],
       ['superAdminUsername', normalized.app.superAdmin.username],
+      ['superAdminEmail', normalized.app.superAdmin.email || ''],
       ['superAdminPasswordHash', normalized.app.superAdmin.passwordHash],
       ['superAdminUpdatedAt', normalized.app.superAdmin.updatedAt],
       ['schemaVersion', String(normalized.metadata.schemaVersion)],
@@ -446,7 +473,8 @@ function writeFullDb_(db, sections) {
 
   if (writeSet.TeacherDirectory) {
     const dirRows = normalized.teacherDirectory.map((t) => [
-      t.id, t.name, t.nip, t.phone, t.notes, t.isActive, t.createdAt, t.updatedAt
+      t.id, t.name, t.nip, t.phone, t.notes, t.isActive, t.createdAt, t.updatedAt,
+      t.schoolName || '', t.teacherRole || 'mapel', t.email || ''
     ]);
     writeSheetRows_(ss.getSheetByName('TeacherDirectory'), KL_SHEETS.TeacherDirectory, dirRows);
   }
@@ -454,7 +482,8 @@ function writeFullDb_(db, sections) {
   if (writeSet.Teachers) {
     const tRows = normalized.teachers.map((t) => [
       t.id, t.teacherDirectoryId, t.name, t.username, t.passwordHash, t.isActive,
-      JSON.stringify(t.classIds), JSON.stringify(t.homeroomClassIds), t.createdAt, t.updatedAt, t.lastLoginAt || ''
+      JSON.stringify(t.classIds), JSON.stringify(t.homeroomClassIds), t.createdAt, t.updatedAt, t.lastLoginAt || '',
+      t.email || ''
     ]);
     writeSheetRows_(ss.getSheetByName('Teachers'), KL_SHEETS.Teachers, tRows);
   }
@@ -648,8 +677,79 @@ function sanitizeForClient_(db, session) {
     safe.auditLog = [];
     safe.accountHistory = [];
     safe.recoveryPoints = [];
-    safe.app.superAdmin = { id: 'super-admin', name: 'Administrator', username: '' };
+    safe.app.superAdmin = { id: 'super-admin', name: 'Administrator', username: '', email: '' };
+    safe.registrations = [];
+    safe.pendingRegistrationsCount = 0;
+  } else {
+    const regs = readRegistrations_();
+    safe.registrations = regs;
+    safe.pendingRegistrationsCount = regs.filter((r) => r.status === 'pending').length;
   }
 
   return safe;
+}
+
+function readRegistrations_() {
+  const ss = getSpreadsheet_();
+  const rows = readSheetObjects_(ss.getSheetByName('TeacherRegistrations'), KL_SHEETS.TeacherRegistrations);
+  return rows
+    .map((r) => ({
+      id: String(r.id || ''),
+      name: String(r.name || ''),
+      schoolName: String(r.schoolName || ''),
+      teacherRole: normalizeTeacherRole_(r.teacherRole),
+      phone: String(r.phone || ''),
+      nip: String(r.nip || ''),
+      email: String(r.email || '').trim().toLowerCase(),
+      status: ['pending', 'approved', 'rejected'].includes(String(r.status)) ? String(r.status) : 'pending',
+      rejectionReason: String(r.rejectionReason || ''),
+      notes: String(r.notes || ''),
+      createdAt: String(r.createdAt || ''),
+      reviewedAt: String(r.reviewedAt || ''),
+      reviewedBy: String(r.reviewedBy || ''),
+      directoryTeacherId: String(r.directoryTeacherId || ''),
+      teacherAccountId: String(r.teacherAccountId || '')
+    }))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+
+function writeRegistrations_(list) {
+  const ss = getSpreadsheet_();
+  const rows = (list || []).map((r) => [
+    r.id, r.name, r.schoolName || '', normalizeTeacherRole_(r.teacherRole),
+    r.phone || '', r.nip || '', r.email || '', r.status || 'pending',
+    r.rejectionReason || '', r.notes || '', r.createdAt || nowIso_(),
+    r.reviewedAt || '', r.reviewedBy || '', r.directoryTeacherId || '', r.teacherAccountId || ''
+  ]);
+  writeSheetRows_(ss.getSheetByName('TeacherRegistrations'), KL_SHEETS.TeacherRegistrations, rows);
+}
+
+function readPasswordResets_() {
+  const ss = getSpreadsheet_();
+  const rows = readSheetObjects_(ss.getSheetByName('PasswordResets'), KL_SHEETS.PasswordResets);
+  return rows.map((r) => ({
+    id: String(r.id || ''),
+    userId: String(r.userId || ''),
+    userType: String(r.userType || 'teacher'),
+    email: String(r.email || '').trim().toLowerCase(),
+    otpHash: String(r.otpHash || ''),
+    expiresAt: String(r.expiresAt || ''),
+    usedAt: String(r.usedAt || ''),
+    attempts: Number(r.attempts || 0),
+    createdAt: String(r.createdAt || '')
+  }));
+}
+
+function writePasswordResets_(list) {
+  const ss = getSpreadsheet_();
+  const nowMs = Date.now();
+  const recent = (list || []).filter((item) => {
+    const exp = new Date(item.expiresAt || 0).getTime();
+    return exp > nowMs - 86400000; // simpan maksimal 24 jam ke belakang
+  });
+  const rows = recent.map((r) => [
+    r.id, r.userId, r.userType, r.email, r.otpHash,
+    r.expiresAt, r.usedAt || '', Number(r.attempts || 0), r.createdAt || nowIso_()
+  ]);
+  writeSheetRows_(ss.getSheetByName('PasswordResets'), KL_SHEETS.PasswordResets, rows);
 }

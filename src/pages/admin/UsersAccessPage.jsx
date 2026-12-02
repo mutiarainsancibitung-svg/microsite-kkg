@@ -14,7 +14,7 @@ import {
   uid
 } from '../../services/apiService';
 import { downloadXlsxWorkbook, readSpreadsheetRows } from '../../services/xlsxService';
-import { isValidUsername, normalizeUsername } from '../../services/validation';
+import { isValidUsername, normalizeUsername, teacherRoleLabel } from '../../services/validation';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -29,7 +29,8 @@ function normalizeAccessHeader(val) {
   const key = String(val || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   const aliases = {
     id: 'id_guru', guru_id: 'id_guru', nama: 'nama_guru', guru: 'nama_guru',
-    nip: 'nip_nik', nik: 'nip_nik', proses: 'proses_akun', buat_akun: 'proses_akun',
+    nip_nuptk: 'nip_nik', nip: 'nip_nik', nuptk: 'nip_nik', nik: 'nip_nik',
+    proses: 'proses_akun', buat_akun: 'proses_akun',
     user: 'username', password: 'password_awal_atau_baru', status: 'status_akun',
     kelas: 'akses_kelas', akses: 'akses_kelas', wali: 'wali_kelas', homeroom: 'wali_kelas'
   };
@@ -172,7 +173,7 @@ export function UsersAccessPage() {
   };
 
   const handleDownloadTemplate = () => {
-    const headers = ['id_guru', 'nama_guru', 'nip_nik', 'proses_akun', 'username', 'password_awal_atau_baru', 'status_akun', 'akses_kelas', 'wali_kelas', 'catatan'];
+    const headers = ['id_guru', 'nama_guru', 'nip_nuptk', 'proses_akun', 'username', 'password_awal_atau_baru', 'status_akun', 'akses_kelas', 'wali_kelas', 'catatan'];
     const rows = [
       ['TEMPLATE PENGGUNA & AKSES — KELASLINK CORPORATE', '', '', '', '', '', '', '', '', ''],
       ['Ubah proses_akun = ya untuk memproses baris. Pisahkan banyak kelas dengan titik koma (;).', '', '', '', '', '', '', '', '', ''],
@@ -423,12 +424,22 @@ export function UsersAccessPage() {
                   <div className="min-w-0">
                     <h3 className="truncate font-display text-sm font-extrabold text-[#0B3B45]">{displayName}</h3>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {master?.nip ? `NIP: ${master.nip} • ` : ''}@{teacher.username}
+                      {[
+                        master?.schoolName,
+                        master?.nip ? `NIP/NUPTK: ${master.nip}` : '',
+                        master?.email,
+                        `@${teacher.username}`
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Badge tone={teacher.isActive ? 'success' : 'danger'}>
                         {teacher.isActive ? 'Akun Aktif' : 'Nonaktif'}
                       </Badge>
+                      {master?.teacherRole && (
+                        <Badge tone="cyan">{teacherRoleLabel(master.teacherRole)}</Badge>
+                      )}
                       <Badge tone={cNames.length ? 'primary' : 'warning'}>
                         {cNames.length ? `${cNames.length} kelas diakses` : 'Belum dipetakan'}
                       </Badge>

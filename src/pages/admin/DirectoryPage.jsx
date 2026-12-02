@@ -33,13 +33,22 @@ import {
   uid,
   usernameFromName
 } from '../../services/apiService';
-import { normalizeUsername, trimText, validateDirectoryTeacher, validateTeacher } from '../../services/validation';
+import {
+  normalizeEmail,
+  normalizeTeacherRole,
+  normalizeUsername,
+  TEACHER_ROLE_OPTIONS,
+  teacherRoleLabel,
+  trimText,
+  validateDirectoryTeacher,
+  validateTeacher
+} from '../../services/validation';
 import { downloadXlsxWorkbook, readSpreadsheetRows } from '../../services/xlsxService';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { Checkbox, FormField, Input, SearchInput, Textarea } from '../../components/ui/FormControls';
+import { Checkbox, FormField, Input, SearchInput, Select, Textarea } from '../../components/ui/FormControls';
 import { Modal } from '../../components/ui/Modal';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -53,11 +62,28 @@ function normalizeDirHeader(val) {
     nama: 'nama_guru',
     nama_lengkap: 'nama_guru',
     guru: 'nama_guru',
-    nip: 'nip_nik',
-    nik: 'nip_nik',
+    asal_sekolah: 'asal_sekolah',
+    sekolah: 'asal_sekolah',
+    asal: 'asal_sekolah',
+    instansi: 'asal_sekolah',
+    unit_kerja: 'asal_sekolah',
+    peran: 'peran_guru',
+    peran_guru: 'peran_guru',
+    jenis_guru: 'peran_guru',
+    role: 'peran_guru',
+    jabatan: 'peran_guru',
+    nip_nuptk: 'nip_nuptk',
+    nip_nik: 'nip_nuptk',
+    nip: 'nip_nuptk',
+    nuptk: 'nip_nuptk',
+    nik: 'nip_nuptk',
     hp: 'no_hp',
     nomor_hp: 'no_hp',
     telepon: 'no_hp',
+    wa: 'no_hp',
+    email: 'email',
+    e_mail: 'email',
+    surel: 'email',
     status: 'status_aktif',
     aktif: 'status_aktif',
     keterangan: 'catatan'
@@ -73,7 +99,16 @@ export function DirectoryPage({ onNavigateToUsers }) {
   const [search, setSearch] = useState('');
   const [dirModalOpen, setDirModalOpen] = useState(false);
   const [editingDir, setEditingDir] = useState(null);
-  const [dirForm, setDirForm] = useState({ name: '', nip: '', phone: '', notes: '', isActive: true });
+  const [dirForm, setDirForm] = useState({
+    name: '',
+    schoolName: '',
+    teacherRole: 'mapel',
+    nip: '',
+    phone: '',
+    email: '',
+    notes: '',
+    isActive: true
+  });
   const [dirError, setDirError] = useState('');
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -107,7 +142,16 @@ export function DirectoryPage({ onNavigateToUsers }) {
       .sort((a, b) => a.name.localeCompare(b.name, 'id'))
       .filter((t) => {
         const acc = accountByDirId.get(t.id);
-        return [t.name, t.nip, t.phone, t.notes, acc?.username || '']
+        return [
+          t.name,
+          t.schoolName,
+          teacherRoleLabel(t.teacherRole),
+          t.nip,
+          t.phone,
+          t.email,
+          t.notes,
+          acc?.username || ''
+        ]
           .join(' ')
           .toLocaleLowerCase('id-ID')
           .includes(q);
@@ -124,8 +168,11 @@ export function DirectoryPage({ onNavigateToUsers }) {
     setEditingDir(teacher);
     setDirForm({
       name: teacher?.name || '',
+      schoolName: teacher?.schoolName || '',
+      teacherRole: normalizeTeacherRole(teacher?.teacherRole),
       nip: teacher?.nip || '',
       phone: teacher?.phone || '',
+      email: teacher?.email || '',
       notes: teacher?.notes || '',
       isActive: teacher ? teacher.isActive !== false : true
     });
@@ -137,8 +184,11 @@ export function DirectoryPage({ onNavigateToUsers }) {
     e.preventDefault();
     const payload = {
       name: trimText(dirForm.name, 100),
+      schoolName: trimText(dirForm.schoolName, 120),
+      teacherRole: normalizeTeacherRole(dirForm.teacherRole),
       nip: trimText(dirForm.nip, 50),
       phone: trimText(dirForm.phone, 40),
+      email: normalizeEmail(dirForm.email),
       notes: trimText(dirForm.notes, 300),
       isActive: Boolean(dirForm.isActive)
     };
@@ -157,6 +207,7 @@ export function DirectoryPage({ onNavigateToUsers }) {
       const acc = next.teachers.find((a) => a.teacherDirectoryId === target.id);
       if (acc) {
         acc.name = target.name;
+        acc.email = target.email;
         acc.updatedAt = nowIso();
         next.classes.filter((c) => c.homeroomTeacherId === acc.id).forEach((c) => { c.teacher = target.name; });
         if (oldName !== target.name) {
@@ -331,6 +382,7 @@ export function DirectoryPage({ onNavigateToUsers }) {
             teacherDirectoryId: s.master.id,
             name: s.master.name,
             username: s.username,
+            email: s.master.email || '',
             passwordHash: hashes[idx],
             isActive: true,
             classIds: [],
@@ -366,11 +418,11 @@ export function DirectoryPage({ onNavigateToUsers }) {
 
   const handleDownloadDirectoryTemplate = () => {
     const rows = [
-      ['TEMPLATE DAFTAR GURU — KELASLINK CORPORATE', '', '', '', ''],
-      ['Isi data guru di bawah header. status_aktif: ya / tidak.', '', '', '', ''],
+      ['TEMPLATE DAFTAR GURU — KELASLINK CORPORATE', '', '', '', '', '', '', ''],
+      ['peran_guru: mapel / wali_kelas / keduanya | status_aktif: ya / tidak.', '', '', '', '', '', '', ''],
       [],
-      ['nama_guru', 'nip_nik', 'no_hp', 'status_aktif', 'catatan'],
-      ['Siti Rahmawati, M.Pd.', '198804122014022001', '081234567890', 'ya', 'Contoh guru kelas']
+      ['nama_guru', 'asal_sekolah', 'peran_guru', 'nip_nuptk', 'no_hp', 'email', 'status_aktif', 'catatan'],
+      ['Siti Rahmawati, M.Pd.', 'SDN 1 Magelang', 'keduanya', '198804122014022001', '081234567890', 'siti.rahma@sekolah.sch.id', 'ya', 'Guru Kelas & Mapel']
     ];
     downloadXlsxWorkbook(
       [
@@ -380,8 +432,8 @@ export function DirectoryPage({ onNavigateToUsers }) {
           headerRow: 4,
           titleRows: [1, 2],
           freezeRows: 4,
-          merges: ['A1:E1', 'A2:E2'],
-          widths: [30, 24, 20, 16, 36]
+          merges: ['A1:H1', 'A2:H2'],
+          widths: [28, 26, 18, 22, 18, 28, 14, 28]
         }
       ],
       'template-daftar-guru.xlsx'
@@ -404,6 +456,7 @@ export function DirectoryPage({ onNavigateToUsers }) {
       if (headerIdx < 0) throw new Error('Kolom nama_guru tidak ditemukan pada template.');
       const headers = rows[headerIdx].map(normalizeDirHeader);
       const seenNips = new Set(directory.map((d) => String(d.nip || '').toLowerCase()).filter(Boolean));
+      const seenEmails = new Set(directory.map((d) => String(d.email || '').toLowerCase()).filter(Boolean));
       const valid = [];
       const invalid = [];
 
@@ -413,16 +466,21 @@ export function DirectoryPage({ onNavigateToUsers }) {
         if (!Object.values(rec).some(Boolean)) return;
         const payload = {
           name: trimText(rec.nama_guru, 100),
-          nip: trimText(rec.nip_nik, 50),
+          schoolName: trimText(rec.asal_sekolah, 120),
+          teacherRole: normalizeTeacherRole(rec.peran_guru),
+          nip: trimText(rec.nip_nuptk, 50),
           phone: trimText(rec.no_hp, 40),
+          email: normalizeEmail(rec.email),
           notes: trimText(rec.catatan, 300),
           isActive: !['tidak', 'no', 'false', '0', 'nonaktif'].includes(String(rec.status_aktif || '').trim().toLowerCase())
         };
         const errs = validateDirectoryTeacher(payload, [], '');
-        if (payload.nip && seenNips.has(payload.nip.toLowerCase())) errs.push('NIP/NIK sudah digunakan');
+        if (payload.nip && seenNips.has(payload.nip.toLowerCase())) errs.push('NIP / NUPTK sudah digunakan');
+        if (payload.email && seenEmails.has(payload.email.toLowerCase())) errs.push('Email sudah digunakan');
         if (errs.length) invalid.push({ row: headerIdx + ri + 2, name: payload.name || '(tanpa nama)', errors: errs });
         else {
           if (payload.nip) seenNips.add(payload.nip.toLowerCase());
+          if (payload.email) seenEmails.add(payload.email.toLowerCase());
           valid.push(payload);
         }
       });
@@ -516,7 +574,7 @@ export function DirectoryPage({ onNavigateToUsers }) {
       <SearchInput
         value={search}
         onChange={setSearch}
-        placeholder="Cari nama guru, NIP/NIK, username, nomor HP, atau catatan..."
+        placeholder="Cari nama guru, asal sekolah, peran, NIP/NUPTK, email, atau nomor HP..."
         className="max-w-lg"
       />
 
@@ -543,13 +601,20 @@ export function DirectoryPage({ onNavigateToUsers }) {
                   <div className="min-w-0">
                     <h3 className="truncate font-display text-sm font-extrabold text-[#0B3B45]">{teacher.name}</h3>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {[teacher.nip ? `NIP/NIK: ${teacher.nip}` : '', teacher.phone].filter(Boolean).join(' • ') ||
-                        'Data kontak belum dilengkapi'}
+                      {[
+                        teacher.schoolName,
+                        teacher.nip ? `NIP/NUPTK: ${teacher.nip}` : '',
+                        teacher.phone,
+                        teacher.email
+                      ]
+                        .filter(Boolean)
+                        .join(' • ') || 'Data kontak belum dilengkapi'}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Badge tone={teacher.isActive ? 'success' : 'danger'}>
                         {teacher.isActive ? 'Guru Aktif' : 'Nonaktif'}
                       </Badge>
+                      <Badge tone="cyan">{teacherRoleLabel(teacher.teacherRole)}</Badge>
                       <Badge tone={account ? 'primary' : 'warning'}>
                         {account ? `Akun: @${account.username}` : 'Belum punya akun'}
                       </Badge>
@@ -652,13 +717,42 @@ export function DirectoryPage({ onNavigateToUsers }) {
             />
           </FormField>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="NIP / NIK">
+            <FormField label="Asal Sekolah">
+              <Input
+                value={dirForm.schoolName}
+                onChange={(e) => setDirForm({ ...dirForm, schoolName: e.target.value })}
+                placeholder="Contoh: SDN 1 Magelang"
+              />
+            </FormField>
+            <FormField label="Peran Guru">
+              <Select
+                value={dirForm.teacherRole}
+                onChange={(e) => setDirForm({ ...dirForm, teacherRole: e.target.value })}
+              >
+                {TEACHER_ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="NIP / NUPTK">
               <Input value={dirForm.nip} onChange={(e) => setDirForm({ ...dirForm, nip: e.target.value })} />
             </FormField>
             <FormField label="Nomor HP">
               <Input value={dirForm.phone} onChange={(e) => setDirForm({ ...dirForm, phone: e.target.value })} />
             </FormField>
           </div>
+          <FormField label="Email (Notifikasi &amp; Reset Password)">
+            <Input
+              type="email"
+              value={dirForm.email}
+              onChange={(e) => setDirForm({ ...dirForm, email: e.target.value })}
+              placeholder="nama@email.com"
+            />
+          </FormField>
           <FormField label="Catatan">
             <Textarea
               value={dirForm.notes}
@@ -828,7 +922,7 @@ export function DirectoryPage({ onNavigateToUsers }) {
         open={importModalOpen}
         onClose={() => setImportModalOpen(false)}
         title="Upload Daftar Guru (Excel / CSV)"
-        subtitle="Kolom wajib: nama_guru. Kolom opsional: nip_nik, no_hp, status_aktif, catatan."
+        subtitle="Kolom wajib: nama_guru. Kolom opsional: asal_sekolah, peran_guru, nip_nuptk, no_hp, email, status_aktif, catatan."
         size="lg"
         footer={
           <>

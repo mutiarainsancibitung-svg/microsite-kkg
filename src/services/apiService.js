@@ -1,6 +1,7 @@
 import { LIMITS, SCHEMA_VERSION } from '../config/constants';
 import { normalizeHexColor } from './colorUtils';
 import { gasClient } from './gasClient';
+import { normalizeTeacherRole } from './validation';
 
 export function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -108,11 +109,24 @@ export function normalizeAppData(data) {
   safe.app.superAdmin.id = String(safe.app.superAdmin.id || 'super-admin');
   safe.app.superAdmin.name = String(safe.app.superAdmin.name || 'Super Admin Sekolah');
   safe.app.superAdmin.username = String(safe.app.superAdmin.username || 'superadmin').toLowerCase();
+  safe.app.superAdmin.email = String(safe.app.superAdmin.email || '').trim().toLowerCase();
   safe.app.superAdmin.passwordHash = String(safe.app.superAdmin.passwordHash || '');
   safe.app.superAdmin.updatedAt = String(safe.app.superAdmin.updatedAt || now);
 
-  safe.teacherDirectory = Array.isArray(safe.teacherDirectory) ? safe.teacherDirectory : [];
-  safe.teachers = Array.isArray(safe.teachers) ? safe.teachers : [];
+  safe.teacherDirectory = (Array.isArray(safe.teacherDirectory) ? safe.teacherDirectory : []).map((d) => ({
+    ...d,
+    schoolName: String(d.schoolName || ''),
+    teacherRole: normalizeTeacherRole(d.teacherRole),
+    email: String(d.email || '').trim().toLowerCase()
+  }));
+  safe.teachers = (Array.isArray(safe.teachers) ? safe.teachers : []).map((t) => ({
+    ...t,
+    email: String(t.email || '').trim().toLowerCase()
+  }));
+  safe.registrations = Array.isArray(safe.registrations) ? safe.registrations : [];
+  safe.pendingRegistrationsCount = Number(
+    safe.pendingRegistrationsCount ?? safe.registrations.filter((r) => r.status === 'pending').length
+  );
   safe.classes = Array.isArray(safe.classes) ? safe.classes : [];
   safe.classes.forEach((cls, ci) => {
     cls.id = String(cls.id || uid('class'));
@@ -244,8 +258,13 @@ export const apiService = {
   getPublishedClassPages: (classId) => gasClient.call('apiGetPublishedClassPages', [classId]),
   getSitePagePublic: (slug) => gasClient.call('apiGetSitePagePublic', [slug]),
   trackClick: (classId, subjectId, buttonId) => gasClient.call('apiTrackClick', [classId, subjectId, buttonId]),
+  registerTeacher: (payload) => gasClient.call('apiRegisterTeacher', [payload]),
+  requestPasswordReset: (identifier) => gasClient.call('apiRequestPasswordReset', [identifier]),
+  confirmPasswordReset: (identifier, otpCode, newPassword) => gasClient.call('apiConfirmPasswordReset', [identifier, otpCode, newPassword]),
   login: (username, password) => gasClient.call('apiLogin', [username, password]),
   logout: (token) => gasClient.call('apiLogout', [token]),
+  getRegistrations: (token) => gasClient.call('apiGetRegistrations', [token]),
+  verifyRegistration: (token, id, decision, options = {}) => gasClient.call('apiVerifyRegistration', [token, id, decision, options]),
   getAdminData: (token) => gasClient.call('apiGetAdminData', [token]),
   saveData: (token, payload) => gasClient.call('apiSaveData', [token, payload]),
   hashPassword: async (token, pwd) => (await gasClient.call('apiHashPassword', [token, pwd])).passwordHash,

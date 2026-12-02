@@ -1,16 +1,26 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Cloud, LayoutDashboard, Layers, Search, ShieldCheck } from 'lucide-react';
+import { Cloud, LogIn, Search, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAppData } from '../context/AppDataContext';
+import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { Button } from '../components/ui/Button';
 
 export function PublicLayout({ children, headerQuery = '', onHeaderSearch }) {
-  const { publicData, backendMode } = useAppData();
+  const { publicData, adminData, backendMode } = useAppData();
+  const { session, isAuthenticated, isSuperAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const app = publicData?.app || {};
   const isHome = location.pathname === '/';
+
+  const connectedAccountName = (() => {
+    if (!isAuthenticated) return '';
+    if (isSuperAdmin) return adminData?.app?.superAdmin?.name || session?.name || 'Super Admin';
+    const t = (adminData?.teachers || []).find((item) => item.id === session?.userId);
+    const m = (adminData?.teacherDirectory || []).find((d) => d.id === t?.teacherDirectoryId);
+    return m?.name || t?.name || session?.name || session?.username || 'Akun Terhubung';
+  })();
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -51,9 +61,6 @@ export function PublicLayout({ children, headerQuery = '', onHeaderSearch }) {
               <Cloud className={`h-3.5 w-3.5 ${backendMode === 'unconfigured' ? 'text-amber-300' : 'text-[#54D182]'}`} />
               <span>{backendMode === 'unconfigured' ? 'Menunggu Koneksi GAS' : 'Google Sheets & Drive Aktif'}</span>
             </span>
-            <Link to="/admin" className="font-bold text-white hover:text-[#54D182] transition-colors">
-              Login Guru / Admin →
-            </Link>
           </div>
         </div>
       </div>
@@ -112,8 +119,15 @@ export function PublicLayout({ children, headerQuery = '', onHeaderSearch }) {
             </button>
 
             <Link to="/admin">
-              <Button variant="primary" size="sm" icon={LayoutDashboard}>
-                Dashboard Admin
+              <Button
+                variant="primary"
+                size="sm"
+                icon={isAuthenticated ? UserCheck : LogIn}
+                title={isAuthenticated ? `Masuk Dashboard sebagai ${connectedAccountName}` : 'Masuk atau daftar akun guru'}
+              >
+                <span className="max-w-[160px] truncate">
+                  {isAuthenticated ? connectedAccountName : 'Login / Register'}
+                </span>
               </Button>
             </Link>
           </nav>

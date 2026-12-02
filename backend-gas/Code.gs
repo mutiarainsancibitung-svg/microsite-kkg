@@ -47,6 +47,7 @@ function doPost(e) {
     'apiGetPublishedClassPages',
     'apiGetSitePagePublic',
     'apiGetAdminData',
+    'apiGetRegistrations',
     'apiSitePageList',
     'apiSitePageGet'
   ];
@@ -313,6 +314,11 @@ function dispatchApi_(action, args) {
     case 'apiTrackClick': return apiTrackClick_(String(a(0, '')), String(a(1, '')), String(a(2, '')));
     case 'apiLogin': return apiLogin_(a(0, ''), a(1, ''));
     case 'apiLogout': return apiLogout_(String(a(0, '')));
+    case 'apiRegisterTeacher': return apiRegisterTeacher_(a(0, {}));
+    case 'apiGetRegistrations': return apiGetRegistrations_(String(a(0, '')));
+    case 'apiVerifyRegistration': return apiVerifyRegistration_(String(a(0, '')), String(a(1, '')), String(a(2, '')), a(3, {}));
+    case 'apiRequestPasswordReset': return apiRequestPasswordReset_(String(a(0, '')));
+    case 'apiConfirmPasswordReset': return apiConfirmPasswordReset_(String(a(0, '')), String(a(1, '')), String(a(2, '')));
     case 'apiGetAdminData': return apiGetAdminData_(String(a(0, '')));
     case 'apiSaveData': return apiSaveData_(String(a(0, '')), a(1, {}));
     case 'apiHashPassword': return apiHashPassword_(String(a(0, '')), String(a(1, '')));

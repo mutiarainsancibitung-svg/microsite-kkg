@@ -5,7 +5,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { useToast } from '../../context/ToastContext';
 import { addAccountHistory, apiService, clone, nowIso } from '../../services/apiService';
 import { syncAppBranding } from '../../services/faviconService';
-import { isValidUrl, isValidUsername, normalizeUrl, normalizeUsername, trimText } from '../../services/validation';
+import { isValidEmail, isValidUrl, isValidUsername, normalizeEmail, normalizeUrl, normalizeUsername, trimText } from '../../services/validation';
 import { LIMITS } from '../../config/constants';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -28,7 +28,7 @@ export function SettingsPage() {
   const [pendingLogoFileName, setPendingLogoFileName] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  const [account, setAccount] = useState({ name: '', username: '', password: '', confirm: '' });
+  const [account, setAccount] = useState({ name: '', username: '', email: '', password: '', confirm: '' });
   const [showPwd, setShowPwd] = useState(false);
 
   const [gasInputUrl, setGasInputUrl] = useState(gasUrl || '');
@@ -50,9 +50,13 @@ export function SettingsPage() {
     const user = isSuperAdmin
       ? adminData.app?.superAdmin
       : (adminData.teachers || []).find((t) => t.id === session?.userId);
+    const dirMaster = !isSuperAdmin
+      ? (adminData.teacherDirectory || []).find((d) => d.id === user?.teacherDirectoryId)
+      : null;
     setAccount({
-      name: user?.name || '',
+      name: dirMaster?.name || user?.name || '',
       username: user?.username || '',
+      email: dirMaster?.email || user?.email || '',
       password: '',
       confirm: ''
     });
@@ -135,8 +139,13 @@ export function SettingsPage() {
   const handleSaveAccount = async (e) => {
     e.preventDefault();
     const username = normalizeUsername(account.username);
+    const email = normalizeEmail(account.email);
     if (!isValidUsername(username)) {
       toast('Username minimal 3 karakter (huruf kecil, angka, titik, garis bawah, tanda hubung).', 'danger');
+      return;
+    }
+    if (email && !isValidEmail(email)) {
+      toast('Format alamat email tidak valid.', 'danger');
       return;
     }
     if (account.password && account.password.length < 6) {
@@ -169,7 +178,14 @@ export function SettingsPage() {
       : next.teachers.find((t) => t.id === session?.userId);
     if (!user) return;
     const before = clone(user);
-    if (isSuperAdmin) user.name = trimText(account.name, 100) || user.name;
+    if (isSuperAdmin) {
+      user.name = trimText(account.name, 100) || user.name;
+      user.email = email;
+    } else if (email) {
+      user.email = email;
+      const dir = (next.teacherDirectory || []).find((d) => d.id === user.teacherDirectoryId);
+      if (dir) dir.email = email;
+    }
     user.username = username;
     user.updatedAt = nowIso();
     if (account.password) {
@@ -384,6 +400,21 @@ export function SettingsPage() {
                   value={account.username}
                   onChange={(e) => setAccount({ ...account, username: e.target.value })}
                   required
+                />
+              </FormField>
+              <FormField
+                label="Email Pemulihan &amp; Notifikasi"
+                help={
+                  isSuperAdmin
+                    ? 'Digunakan untuk menerima notifikasi pendaftar guru baru dan reset password.'
+                    : 'Digunakan untuk fitur Lupa Password / Reset Password via email.'
+                }
+              >
+                <Input
+                  type="email"
+                  value={account.email}
+                  onChange={(e) => setAccount({ ...account, email: e.target.value })}
+                  placeholder="nama@email.com"
                 />
               </FormField>
               <FormField label="Password Baru" help="Kosongkan bila tidak ingin mengganti password.">

@@ -31,13 +31,22 @@ export function AuthProvider({ children }) {
       const nextSession = {
         type: auth.user?.type || 'teacher',
         userId: auth.user?.id || '',
+        name: auth.user?.name || username,
+        username: auth.user?.username || username,
         token: auth.token,
         loginAt: new Date().toISOString()
       };
       persistSession(nextSession);
       try {
         const adminRes = await apiService.getAdminData(auth.token);
-        return { session: nextSession, user: auth.user || adminRes.user, data: adminRes.data };
+        const resolvedUser = adminRes.user || auth.user;
+        const enrichedSession = {
+          ...nextSession,
+          name: resolvedUser?.name || nextSession.name,
+          username: resolvedUser?.username || nextSession.username
+        };
+        persistSession(enrichedSession);
+        return { session: enrichedSession, user: resolvedUser, data: adminRes.data };
       } catch (err) {
         persistSession(null);
         throw err;

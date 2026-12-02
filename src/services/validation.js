@@ -68,18 +68,77 @@ export function validateButton(payload) {
   return errors;
 }
 
+export function normalizeEmail(value) {
+  return trimText(value, 120).toLowerCase();
+}
+
+export function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(normalizeEmail(value));
+}
+
+export const TEACHER_ROLE_OPTIONS = [
+  { value: 'mapel', label: 'Guru Mata Pelajaran' },
+  { value: 'wali_kelas', label: 'Wali Kelas' },
+  { value: 'keduanya', label: 'Guru Mata Pelajaran & Wali Kelas' }
+];
+
+export function normalizeTeacherRole(value) {
+  const s = String(value || '').trim().toLowerCase();
+  if (!s) return 'mapel';
+  if (
+    ['keduanya', 'dua-duanya', 'dua duanya', 'duanya', 'both', 'semua'].includes(s) ||
+    (s.includes('mapel') && s.includes('wali'))
+  ) {
+    return 'keduanya';
+  }
+  if (s.includes('wali') || s === 'homeroom') return 'wali_kelas';
+  return 'mapel';
+}
+
+export function teacherRoleLabel(role) {
+  const norm = normalizeTeacherRole(role);
+  if (norm === 'keduanya') return 'Guru Mapel & Wali Kelas';
+  if (norm === 'wali_kelas') return 'Wali Kelas';
+  return 'Guru Mata Pelajaran';
+}
+
 export function validateDirectoryTeacher(payload, teachers, ignoredId) {
   const errors = [];
   const name = trimText(payload.name, 100);
   const nip = trimText(payload.nip, 50);
   const phone = trimText(payload.phone, 40);
+  const email = normalizeEmail(payload.email);
   if (!name) errors.push('Nama guru wajib diisi.');
   if ((teachers || []).some((t) => t.id !== ignoredId && nip && String(t.nip || '').toLowerCase() === nip.toLowerCase())) {
-    errors.push('NIP/NIK sudah digunakan pada Daftar Guru.');
+    errors.push('NIP / NUPTK sudah digunakan pada Daftar Guru.');
   }
   if (phone && !/^[0-9+()\-\s.]{6,40}$/.test(phone)) {
     errors.push('Nomor HP hanya boleh berisi angka dan tanda telepon umum.');
   }
+  if (email && !isValidEmail(email)) {
+    errors.push('Format alamat email tidak valid.');
+  }
+  if ((teachers || []).some((t) => t.id !== ignoredId && email && String(t.email || '').toLowerCase() === email)) {
+    errors.push('Email sudah digunakan pada Daftar Guru.');
+  }
+  return [...new Set(errors)];
+}
+
+export function validateTeacherRegistration(payload) {
+  const errors = [];
+  const name = trimText(payload.name, 100);
+  const schoolName = trimText(payload.schoolName, 120);
+  const phone = trimText(payload.phone, 40);
+  const nip = trimText(payload.nip, 50);
+  const email = normalizeEmail(payload.email);
+
+  if (!name) errors.push('Nama lengkap wajib diisi.');
+  if (!schoolName) errors.push('Asal sekolah wajib diisi.');
+  if (!phone) errors.push('Nomor HP wajib diisi.');
+  else if (!/^[0-9+()\-\s.]{6,40}$/.test(phone)) errors.push('Format Nomor HP tidak valid.');
+  if (!nip || nip.length < 5) errors.push('NIP atau NUPTK wajib diisi (minimal 5 karakter).');
+  if (!email) errors.push('Email wajib diisi untuk notifikasi dan reset password.');
+  else if (!isValidEmail(email)) errors.push('Format email tidak valid.');
   return [...new Set(errors)];
 }
 

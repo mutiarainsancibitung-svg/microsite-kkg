@@ -98,6 +98,28 @@ export function OverviewPage({ onNavigate, onSelectClass, onQuickAction }) {
         </div>
       </div>
 
+      {/* Pending Registrations Alert for Super Admin */}
+      {isSuperAdmin && Number(adminData?.pendingRegistrationsCount || 0) > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-[#FFF5EC] px-5 py-3.5 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F97316] text-xs font-extrabold text-white">
+              {adminData.pendingRegistrationsCount}
+            </span>
+            <div>
+              <p className="text-sm font-extrabold text-[#0B3B45]">
+                {adminData.pendingRegistrationsCount} Pendaftar Guru Menunggu Verifikasi
+              </p>
+              <p className="text-xs text-slate-600">
+                Verifikasi pendaftar baru agar otomatis masuk ke Daftar Guru atau kirim pemberitahuan penolakan via email.
+              </p>
+            </div>
+          </div>
+          <Button variant="accent" size="sm" onClick={() => onNavigate('registrations')}>
+            Verifikasi Sekarang
+          </Button>
+        </div>
+      )}
+
       {/* 3-Step Setup Flow for Super Admin */}
       {isSuperAdmin && (
         <div className="grid gap-3 md:grid-cols-3">

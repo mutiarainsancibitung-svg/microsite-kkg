@@ -17,6 +17,7 @@ import {
   Plus,
   Settings,
   ShieldCheck,
+  UserCheck,
   Users,
   X
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import { Modal } from '../components/ui/Modal';
 
 export const ADMIN_SECTIONS = [
   { id: 'overview', label: 'Ringkasan', icon: LayoutGrid, superOnly: false },
+  { id: 'registrations', label: 'Verifikasi Guru', icon: UserCheck, superOnly: true },
   { id: 'directory', label: 'Daftar Guru', icon: Users, superOnly: true },
   { id: 'classes', label: 'Kelola Kelas', icon: Building2, superOnly: false },
   { id: 'teachers', label: 'Pengguna & Akses', icon: KeyRound, superOnly: true },
@@ -121,7 +123,12 @@ export function AdminLayout({
                 />
               )}
               <Icon className={`relative z-10 h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-teal-200/80'}`} />
-              <span className="relative z-10 truncate">{item.label}</span>
+              <span className="relative z-10 flex-1 truncate">{item.label}</span>
+              {item.id === 'registrations' && Number(adminData?.pendingRegistrationsCount || 0) > 0 && (
+                <span className="relative z-10 rounded-md bg-[#F97316] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {adminData.pendingRegistrationsCount}
+                </span>
+              )}
             </button>
           );
         })}

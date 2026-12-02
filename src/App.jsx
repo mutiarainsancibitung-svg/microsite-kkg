@@ -23,7 +23,8 @@ export default function App() {
                 <Route path="/class/:classId" element={<ClassMicrositePage />} />
                 <Route path="/home/:homeSlug" element={<ClassMicrositePage />} />
                 <Route path="/site/:slug" element={<SitePageView />} />
-                <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin" element={<AdminDashboardPage initialAuthMode="login" />} />
+                <Route path="/register" element={<AdminDashboardPage initialAuthMode="register" />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </HashRouter>
