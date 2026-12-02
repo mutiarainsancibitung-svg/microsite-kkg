@@ -1,0 +1,28 @@
+{
+  "name": "kelaslink-corporate",
+  "private": true,
+  "version": "11.0.0",
+  "type": "module",
+  "description": "KelasLink Corporate Edition — Portal Microsite Pembelajaran berbasis React.js (.jsx), Tailwind CSS v3, Framer Motion, Lucide Icons, Google Apps Script, Google Sheets & Google Drive.",
+  "scripts": {
+    "dev": "vite --port 5173 --host",
+    "build": "vite build",
+    "build:gas": "vite build --mode gas",
+    "preview": "vite preview --port 4173 --host"
+  },
+  "dependencies": {
+    "framer-motion": "^11.15.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^5.4.11",
+    "vite-plugin-singlefile": "^2.0.2"
+  }
+}
