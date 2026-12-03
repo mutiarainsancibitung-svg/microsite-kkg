@@ -13,6 +13,7 @@ import {
   FolderKanban,
   Layers,
   Link2,
+  Loader2,
   ShieldCheck,
   UserCheck
 } from 'lucide-react';
@@ -40,7 +41,7 @@ export function ClassMicrositePage() {
   const { classId: paramClassId, subjectSlug: paramSubjectSlug, homeSlug: paramHomeSlug } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { publicData } = useAppData();
+  const { publicData, loadingPublic } = useAppData();
   const { toast } = useToast();
 
   const [query, setQuery] = useState('');
@@ -222,6 +223,41 @@ export function ClassMicrositePage() {
     apiService.trackClick(classItem.id, subjectId, buttonId).catch(() => {});
   };
 
+  const homeBreadcrumbs = useMemo(() => {
+    if (!activeHome || !activeSubject || !classItem) return [];
+    const chain = [];
+    let cursor = activeHome;
+    let guard = 0;
+    while (cursor && guard++ < 20) {
+      chain.unshift(cursor);
+      cursor = cursor.parentId
+        ? (activeSubject.buttons || []).find((b) => b.id === cursor.parentId && b.nodeType === 'home' && b.isActive)
+        : null;
+    }
+    return [
+      { label: 'Beranda', to: '/' },
+      { label: classItem.name, to: classBasePath },
+      {
+        label: activeSubject.name,
+        to: `${classBasePath}/${encodeURIComponent(
+          activeSubject.slug || slugify(activeSubject.name, '') || activeSubject.id
+        )}`
+      },
+      ...chain.map((node) => ({ label: node.name, to: `/home/${encodeURIComponent(node.slug)}` }))
+    ];
+  }, [activeHome, activeSubject, classItem, classBasePath]);
+
+  if (!classItem && loadingPublic) {
+    return (
+      <PublicLayout>
+        <div className="mx-auto flex max-w-4xl flex-col items-center justify-center gap-3 px-4 py-24">
+          <Loader2 className="h-8 w-8 animate-spin text-[#0E8A8D]" />
+          <p className="text-sm font-semibold text-slate-600">Memuat microsite kelas...</p>
+        </div>
+      </PublicLayout>
+    );
+  }
+
   if (!classItem) {
     return (
       <PublicLayout>
@@ -334,30 +370,6 @@ export function ClassMicrositePage() {
       </div>
     );
   };
-
-  const homeBreadcrumbs = useMemo(() => {
-    if (!activeHome || !activeSubject) return [];
-    const chain = [];
-    let cursor = activeHome;
-    let guard = 0;
-    while (cursor && guard++ < 20) {
-      chain.unshift(cursor);
-      cursor = cursor.parentId
-        ? (activeSubject.buttons || []).find((b) => b.id === cursor.parentId && b.nodeType === 'home' && b.isActive)
-        : null;
-    }
-    return [
-      { label: 'Beranda', to: '/' },
-      { label: classItem.name, to: classBasePath },
-      {
-        label: activeSubject.name,
-        to: `${classBasePath}/${encodeURIComponent(
-          activeSubject.slug || slugify(activeSubject.name, '') || activeSubject.id
-        )}`
-      },
-      ...chain.map((node) => ({ label: node.name, to: `/home/${encodeURIComponent(node.slug)}` }))
-    ];
-  }, [activeHome, activeSubject, classItem]);
 
   const homeChildren = activeHome && activeSubject
     ? getChildren(activeSubject, activeHome.id).filter(
