@@ -83,6 +83,28 @@ function isSafeUrl_(url) {
   return /^https?:\/\//i.test(String(url || '').trim());
 }
 
+function slugify_(value, fallback) {
+  const cleaned = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72);
+  return cleaned || String(fallback || 'item');
+}
+
+function uniqueSlug_(desired, usedMap, fallback) {
+  const base = slugify_(desired, fallback);
+  let candidate = base;
+  let suffix = 2;
+  while (usedMap[candidate]) {
+    candidate = base.slice(0, 65) + '-' + suffix++;
+  }
+  usedMap[candidate] = true;
+  return candidate;
+}
+
 function normalizeTeacherRole_(val) {
   const s = String(val || '').trim().toLowerCase();
   if (!s) return 'mapel';
@@ -164,6 +186,7 @@ function readFullDb_() {
     subjectsByClass[cid].push({
       id: String(s.id),
       name: String(s.name || 'Mata Pelajaran'),
+      slug: String(s.slug || '').trim().toLowerCase(),
       description: String(s.description || ''),
       icon: String(s.icon || 'lucide:BookOpen'),
       color: normalizeColor_(s.color, '#0891B2'),
@@ -178,6 +201,7 @@ function readFullDb_() {
     return {
       id: String(c.id),
       name: String(c.name || 'Kelas'),
+      slug: String(c.slug || '').trim().toLowerCase(),
       homeroomTeacherId: String(c.homeroomTeacherId || ''),
       teacher: String(c.teacherName || ''),
       academicYear: String(c.academicYear || ''),
@@ -357,9 +381,13 @@ function normalizeData_(source) {
   });
 
   const validClassIds = {};
+  const usedClassSlugs = {};
   data.classes = (Array.isArray(data.classes) ? data.classes : []).map((c, ci) => {
     const cid = String(c.id || uid_('class'));
     validClassIds[cid] = true;
+    const className = String(c.name || 'Kelas');
+    const classSlug = uniqueSlug_(c.slug || className, usedClassSlugs, 'kelas-' + (ci + 1));
+    const usedSubSlugs = {};
     const subjects = (Array.isArray(c.subjects) ? c.subjects : []).map((s, si) => {
       const buttons = (Array.isArray(s.buttons) ? s.buttons : []).map((b, bi) => ({
         id: String(b.id || uid_('btn')),
@@ -378,9 +406,11 @@ function normalizeData_(source) {
         order: Number(b.order || bi + 1),
         clickCount: Math.max(0, Number(b.clickCount || 0))
       }));
+      const subName = String(s.name || 'Mata Pelajaran');
       return {
         id: String(s.id || uid_('subject')),
-        name: String(s.name || 'Mata Pelajaran'),
+        name: subName,
+        slug: uniqueSlug_(s.slug || subName, usedSubSlugs, 'mapel-' + (si + 1)),
         description: String(s.description || ''),
         icon: String(s.icon || 'lucide:BookOpen'),
         color: normalizeColor_(s.color, '#0891B2'),
@@ -390,7 +420,8 @@ function normalizeData_(source) {
     });
     return {
       id: cid,
-      name: String(c.name || 'Kelas'),
+      name: className,
+      slug: classSlug,
       homeroomTeacherId: String(c.homeroomTeacherId || ''),
       teacher: String(c.teacher || ''),
       academicYear: String(c.academicYear || ''),
@@ -490,7 +521,7 @@ function writeFullDb_(db, sections) {
 
   if (writeSet.Classes) {
     const cRows = normalized.classes.map((c) => [
-      c.id, c.name, c.homeroomTeacherId, c.teacher, c.academicYear, c.description, c.color, c.icon, c.order, c.updatedAt
+      c.id, c.name, c.homeroomTeacherId, c.teacher, c.academicYear, c.description, c.color, c.icon, c.order, c.updatedAt, c.slug || ''
     ]);
     writeSheetRows_(ss.getSheetByName('Classes'), KL_SHEETS.Classes, cRows);
   }
@@ -499,7 +530,7 @@ function writeFullDb_(db, sections) {
     const sRows = [];
     normalized.classes.forEach((c) => {
       (c.subjects || []).forEach((s) => {
-        sRows.push([s.id, c.id, s.name, s.description, s.icon, s.color, s.order, c.updatedAt]);
+        sRows.push([s.id, c.id, s.name, s.description, s.icon, s.color, s.order, c.updatedAt, s.slug || '']);
       });
     });
     writeSheetRows_(ss.getSheetByName('Subjects'), KL_SHEETS.Subjects, sRows);
@@ -622,6 +653,7 @@ function buildPublicData_(db) {
       return {
         id: s.id,
         name: s.name,
+        slug: s.slug || slugify_(s.name, 'mapel'),
         description: s.description,
         icon: s.icon,
         color: s.color,
@@ -632,6 +664,7 @@ function buildPublicData_(db) {
     return {
       id: c.id,
       name: c.name,
+      slug: c.slug || slugify_(c.name, 'kelas'),
       teacher: c.teacher || 'Wali kelas belum diisi',
       academicYear: c.academicYear,
       description: c.description,

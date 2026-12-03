@@ -18,7 +18,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { useToast } from '../../context/ToastContext';
 import { apiService, clone, getAccessibleClasses, nowIso, uid } from '../../services/apiService';
 import { colorSoft, normalizeHexColor } from '../../services/colorUtils';
-import { normalizeUrl, slugify, trimText, validateButton } from '../../services/validation';
+import { isValidSlug, normalizeUrl, slugify, trimText, validateButton } from '../../services/validation';
 import { BUTTON_ICON_PRESETS, CORPORATE_PALETTE } from '../../config/palette';
 import { DEFAULT_HTML_TEMPLATE, LIMITS } from '../../config/constants';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -52,6 +52,7 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
     parentId: '',
     name: '',
     slug: '',
+    siteSlug: '',
     contentMode: 'link',
     url: '',
     html: DEFAULT_HTML_TEMPLATE,
@@ -60,6 +61,8 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
     isActive: true,
     openNewTab: true
   });
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [siteSlugTouched, setSiteSlugTouched] = useState(false);
 
   const classes = useMemo(() => getAccessibleClasses(adminData, session), [adminData, session]);
   const currentClass = classes.find((c) => c.id === selectedClassId) || classes[0] || null;
@@ -105,6 +108,7 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
       parentId: button ? button.parentId || '' : presetParentId || '',
       name: button?.name || '',
       slug: button?.slug || '',
+      siteSlug: button?.siteSlug || '',
       contentMode: button?.contentMode || 'link',
       url: button?.url || '',
       html: button?.contentMode === 'html' ? 'Memuat kode HTML...' : DEFAULT_HTML_TEMPLATE,
@@ -113,6 +117,8 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
       isActive: button ? button.isActive !== false : true,
       openNewTab: button ? button.openNewTab !== false : true
     });
+    setSlugTouched(Boolean(button?.slug));
+    setSiteSlugTouched(Boolean(button?.siteSlug));
     setModalOpen(true);
 
     if (button && button.contentMode === 'html' && button.sitePageId) {
@@ -138,21 +144,52 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
     const name = trimText(form.name, 120);
     const nodeType = form.nodeType;
     const contentMode = form.contentMode === 'html' ? 'html' : 'link';
-    const slug = slugify(form.slug || `${currentClass.name}-${currentSubject.name}-${name}`);
+    const rawHomeSlug = trimText(form.slug, 80).toLowerCase();
+    const slug = rawHomeSlug || slugify(name, 'rumah');
+    const rawSiteSlug = trimText(form.siteSlug, 80).toLowerCase();
+    const htmlSlug = rawSiteSlug || slugify(name, 'halaman');
     const errs = [];
 
     if (!name) errs.push('Nama tombol wajib diisi.');
     if (nodeType === 'home') {
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) errs.push('Slug Rumah hanya boleh berisi huruf kecil, angka, dan tanda hubung.');
+      if (!isValidSlug(slug)) errs.push('Slug Rumah hanya boleh berisi huruf kecil, angka, dan tanda hubung.');
       const clash = (adminData?.classes || []).some((c) =>
         (c.subjects || []).some((s) =>
-          (s.buttons || []).some((b) => b.id !== editing?.id && b.nodeType === 'home' && b.slug === slug)
+          (s.buttons || []).some(
+            (b) => b.id !== editing?.id && b.nodeType === 'home' && String(b.slug || '').toLowerCase() === slug
+          )
         )
       );
       if (clash) errs.push('Slug Rumah sudah digunakan. Gunakan slug lain.');
     } else if (contentMode === 'link') {
       errs.push(...validateButton({ name, url: normalizeUrl(form.url) }));
     } else {
+      if (!isValidSlug(htmlSlug)) errs.push('Slug Halaman HTML hanya boleh berisi huruf kecil, angka, dan tanda hubung.');
+      const siteClash =
+        (adminData?.pages || []).some((p) => {
+          const pSlug = String(p.slug || '').toLowerCase();
+          if (pSlug !== htmlSlug) return false;
+          if (
+            editing &&
+            (p.buttonId === editing.id ||
+              p.id === editing.id ||
+              pSlug === String(editing.siteSlug || '').toLowerCase())
+          ) {
+            return false;
+          }
+          return true;
+        }) ||
+        (adminData?.classes || []).some((c) =>
+          (c.subjects || []).some((s) =>
+            (s.buttons || []).some(
+              (b) =>
+                b.id !== editing?.id &&
+                b.contentMode === 'html' &&
+                String(b.siteSlug || '').toLowerCase() === htmlSlug
+            )
+          )
+        );
+      if (siteClash) errs.push('Slug Halaman HTML sudah digunakan. Gunakan slug lain.');
       if (!form.html.trim() || form.html === 'Memuat kode HTML...') errs.push('Kode HTML wajib diisi.');
       if (new Blob([form.html]).size > LIMITS.MAX_HTML_BYTES) errs.push('Kode HTML maksimal 1 MB.');
     }
@@ -163,7 +200,6 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
     }
 
     const buttonId = editing?.id || uid(nodeType === 'home' ? 'home' : 'btn');
-    const htmlSlug = editing?.siteSlug || slugify(`${currentClass.name}-${currentSubject.name}-${name}`);
     const payload = {
       id: buttonId,
       name,
@@ -511,10 +547,11 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
                     ...prev,
                     nodeType: nt,
                     icon: nt === 'home' ? 'lucide:FolderKanban' : 'lucide:Link2',
-                    slug:
-                      nt === 'home' && !prev.slug
-                        ? slugify(`${currentClass?.name}-${currentSubject?.name}-${prev.name}`)
-                        : prev.slug
+                    slug: nt === 'home' && !prev.slug && !slugTouched && prev.name ? slugify(prev.name, '') : prev.slug,
+                    siteSlug:
+                      nt === 'content' && prev.contentMode === 'html' && !prev.siteSlug && !siteSlugTouched && prev.name
+                        ? slugify(prev.name, '')
+                        : prev.siteSlug
                   }));
                 }}
               >
@@ -546,10 +583,11 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
                 setForm((prev) => ({
                   ...prev,
                   name,
-                  slug:
-                    prev.nodeType === 'home' && !editing
-                      ? slugify(`${currentClass?.name}-${currentSubject?.name}-${name}`)
-                      : prev.slug
+                  slug: prev.nodeType === 'home' && !editing && !slugTouched ? slugify(name, '') : prev.slug,
+                  siteSlug:
+                    prev.nodeType === 'content' && prev.contentMode === 'html' && !editing && !siteSlugTouched
+                      ? slugify(name, '')
+                      : prev.siteSlug
                 }));
               }}
               placeholder="Contoh: E-Modul Bab 1 atau Kuis Interaktif"
@@ -561,13 +599,17 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
           {form.nodeType === 'home' ? (
             <FormField
               label="Alamat Slug Rumah"
-              help="Huruf kecil, angka, dan tanda hubung."
+              help={`Tautan: #/home/${trimText(form.slug, 80).toLowerCase() || slugify(form.name, 'rumah')}`}
               required
             >
               <Input
                 value={form.slug}
-                onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                placeholder="x-a-informatika-e-modul"
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setForm((prev) => ({ ...prev, slug: e.target.value.toLowerCase().replace(/\s+/g, '-') }));
+                }}
+                placeholder="contoh: modul-bab-1"
+                maxLength={80}
               />
             </FormField>
           ) : (
@@ -586,7 +628,14 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
                   </button>
                   <button
                     type="button"
-                    onClick={() => setForm({ ...form, contentMode: 'html' })}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        contentMode: 'html',
+                        siteSlug:
+                          prev.siteSlug || (!editing && !siteSlugTouched && prev.name ? slugify(prev.name, '') : '')
+                      }))
+                    }
                     className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-all ${
                       form.contentMode === 'html' ? 'bg-white text-[#0B5E61] shadow-sm' : 'text-slate-600'
                     }`}
@@ -606,11 +655,30 @@ export function ButtonsPage({ selectedClassId, selectedSubjectId, onSelectClass,
                   />
                 </FormField>
               ) : (
-                <HtmlStudioEditor
-                  compactHeight
-                  html={form.html}
-                  onChange={(html) => setForm((prev) => ({ ...prev, html }))}
-                />
+                <div className="space-y-4">
+                  <FormField
+                    label="Alamat Slug Halaman HTML"
+                    help={`Tautan: #/site/${trimText(form.siteSlug, 80).toLowerCase() || slugify(form.name, 'halaman')}`}
+                  >
+                    <Input
+                      value={form.siteSlug}
+                      onChange={(e) => {
+                        setSiteSlugTouched(true);
+                        setForm((prev) => ({
+                          ...prev,
+                          siteSlug: e.target.value.toLowerCase().replace(/\s+/g, '-')
+                        }));
+                      }}
+                      placeholder="contoh: modul-bab-1 atau kuis-pjok"
+                      maxLength={80}
+                    />
+                  </FormField>
+                  <HtmlStudioEditor
+                    compactHeight
+                    html={form.html}
+                    onChange={(html) => setForm((prev) => ({ ...prev, html }))}
+                  />
+                </div>
               )}
             </>
           )}

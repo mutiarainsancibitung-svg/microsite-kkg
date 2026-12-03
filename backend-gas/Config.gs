@@ -38,8 +38,8 @@ const KL_SHEETS = {
   Teachers: ['id', 'teacherDirectoryId', 'name', 'username', 'passwordHash', 'isActive', 'classIdsJson', 'homeroomClassIdsJson', 'createdAt', 'updatedAt', 'lastLoginAt', 'email'],
   TeacherRegistrations: ['id', 'name', 'schoolName', 'teacherRole', 'phone', 'nip', 'email', 'status', 'rejectionReason', 'notes', 'createdAt', 'reviewedAt', 'reviewedBy', 'directoryTeacherId', 'teacherAccountId'],
   PasswordResets: ['id', 'userId', 'userType', 'email', 'otpHash', 'expiresAt', 'usedAt', 'attempts', 'createdAt'],
-  Classes: ['id', 'name', 'homeroomTeacherId', 'teacherName', 'academicYear', 'description', 'color', 'icon', 'order', 'updatedAt'],
-  Subjects: ['id', 'classId', 'name', 'description', 'icon', 'color', 'order', 'updatedAt'],
+  Classes: ['id', 'name', 'homeroomTeacherId', 'teacherName', 'academicYear', 'description', 'color', 'icon', 'order', 'updatedAt', 'slug'],
+  Subjects: ['id', 'classId', 'name', 'description', 'icon', 'color', 'order', 'updatedAt', 'slug'],
   Buttons: ['id', 'classId', 'subjectId', 'parentId', 'nodeType', 'contentMode', 'name', 'url', 'slug', 'sitePageId', 'siteSlug', 'icon', 'color', 'isActive', 'openNewTab', 'order', 'clickCount', 'updatedAt'],
   SitePagesMeta: ['id', 'title', 'slug', 'status', 'createdBy', 'classId', 'subjectId', 'contentType', 'driveFileId', 'htmlBytes', 'createdAt', 'updatedAt', 'publishedAt'],
   Sessions: ['tokenHash', 'userId', 'userType', 'userName', 'expiresAt', 'createdAt'],
@@ -198,4 +198,14 @@ function nowIso_() {
 
 function uid_(prefix) {
   return (prefix || 'id') + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+}
+
+/**
+ * Jalankan fungsi ini 1x di editor Apps Script agar Google memunculkan
+ * popup "Review permissions" untuk izin kirim email (MailApp).
+ */
+function authorizeEmailScope() {
+  const quota = MailApp.getRemainingDailyQuota();
+  Logger.log('Izin MailApp aktif. Sisa kuota email hari ini: ' + quota);
+  return { ok: true, remainingDailyQuota: quota };
 }

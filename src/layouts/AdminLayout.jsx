@@ -70,10 +70,11 @@ export function AdminLayout({
   const activeMeta = ADMIN_SECTIONS.find((item) => item.id === activeSection) || ADMIN_SECTIONS[0];
   const accessLabel = isSuperAdmin ? 'Super Admin • Akses Penuh' : `${counts.classes} Kelas Ditugaskan`;
 
-  const previewClassId =
-    selectedClassId && visibleClasses.some((c) => c.id === selectedClassId)
-      ? selectedClassId
-      : visibleClasses[0]?.id || '';
+  const previewClass =
+    (selectedClassId && visibleClasses.find((c) => c.id === selectedClassId)) ||
+    visibleClasses[0] ||
+    null;
+  const previewClassTarget = previewClass ? (previewClass.slug || previewClass.id) : '';
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-[#0B3B45] px-3.5 py-5 text-white">
@@ -238,7 +239,7 @@ export function AdminLayout({
               variant="outline"
               size="sm"
               icon={Eye}
-              disabled={!previewClassId}
+              disabled={!previewClassTarget}
               onClick={() => setPreviewOpen(true)}
             >
               <span className="hidden sm:inline">Pratinjau</span>
@@ -270,9 +271,9 @@ export function AdminLayout({
         subtitle="Tampilan aktual yang dilihat oleh siswa."
         size="xl"
         footer={
-          previewClassId && (
+          previewClassTarget && (
             <a
-              href={`#/class/${encodeURIComponent(previewClassId)}`}
+              href={`#/class/${encodeURIComponent(previewClassTarget)}`}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -281,10 +282,10 @@ export function AdminLayout({
           )
         }
       >
-        {previewClassId ? (
+        {previewClassTarget ? (
           <iframe
             title="Pratinjau Microsite"
-            src={`${window.location.pathname}#/class/${encodeURIComponent(previewClassId)}`}
+            src={`${window.location.pathname}#/class/${encodeURIComponent(previewClassTarget)}`}
             className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white"
           />
         ) : (

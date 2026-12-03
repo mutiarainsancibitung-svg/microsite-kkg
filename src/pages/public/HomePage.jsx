@@ -405,7 +405,7 @@ export function HomePage() {
                         </div>
 
                         <Link
-                          to={`/class/${encodeURIComponent(cls.id)}`}
+                          to={`/class/${encodeURIComponent(cls.slug || cls.id)}`}
                           className="inline-flex items-center gap-1 font-bold text-[#0E8A8D] hover:text-[#0B3B45] transition-colors"
                         >
                           <span>Buka</span>

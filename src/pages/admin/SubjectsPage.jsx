@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Copy, Layers, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppData } from '../../context/AppDataContext';
 import { useToast } from '../../context/ToastContext';
 import { addToRecycleBin, clone, getAccessibleClasses, nowIso, uid } from '../../services/apiService';
 import { colorSoft, normalizeHexColor } from '../../services/colorUtils';
-import { duplicateName, trimText, validateSubject } from '../../services/validation';
+import { duplicateName, slugify, trimText, validateSubject } from '../../services/validation';
 import { CORPORATE_PALETTE, SUBJECT_ICON_PRESETS } from '../../config/palette';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -27,7 +27,8 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: '', icon: 'lucide:BookOpen', color: '#0E8A8D', description: '' });
+  const [form, setForm] = useState({ name: '', slug: '', icon: 'lucide:BookOpen', color: '#0E8A8D', description: '' });
+  const [slugTouched, setSlugTouched] = useState(false);
   const [formError, setFormError] = useState('');
 
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -44,8 +45,23 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
     const q = search.trim().toLocaleLowerCase('id-ID');
     return [...(currentClass?.subjects || [])]
       .sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
-      .filter((s) => [s.name, s.description].join(' ').toLocaleLowerCase('id-ID').includes(q));
+      .filter((s) => [s.name, s.slug, s.description].join(' ').toLocaleLowerCase('id-ID').includes(q));
   }, [currentClass, search]);
+
+  const handleCopySubjectLink = async (sub) => {
+    if (!currentClass) return;
+    const classSlug = currentClass.slug || slugify(currentClass.name, '') || currentClass.id;
+    const subSlug = sub.slug || slugify(sub.name, '') || sub.id;
+    const url = `${window.location.origin}${window.location.pathname}#/class/${encodeURIComponent(
+      classSlug
+    )}/${encodeURIComponent(subSlug)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Tautan mapel "${sub.name}" berhasil disalin.`, 'success');
+    } catch {
+      toast('Gagal menyalin tautan.', 'danger');
+    }
+  };
 
   const openSingleForm = (sub = null) => {
     if (!currentClass) {
@@ -56,10 +72,12 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
     const len = (currentClass.subjects || []).length;
     setForm({
       name: sub?.name || '',
+      slug: sub?.slug || (sub?.name ? slugify(sub.name, '') : ''),
       icon: sub?.icon || SUBJECT_ICON_PRESETS[len % SUBJECT_ICON_PRESETS.length],
       color: normalizeHexColor(sub?.color, CORPORATE_PALETTE[(len + 4) % CORPORATE_PALETTE.length]),
       description: sub?.description || ''
     });
+    setSlugTouched(Boolean(sub));
     setFormError('');
     setModalOpen(true);
   };
@@ -71,8 +89,11 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
   const handleSubmitSingle = async (e) => {
     e.preventDefault();
     if (!currentClass) return;
+    const name = trimText(form.name, 60);
+    const rawSlug = trimText(form.slug, 80).toLowerCase();
     const payload = {
-      name: trimText(form.name, 60),
+      name,
+      slug: rawSlug || slugify(name, 'mapel'),
       icon: form.icon || 'lucide:BookOpen',
       color: normalizeHexColor(form.color, '#0891B2'),
       description: trimText(form.description, 200)
@@ -149,10 +170,21 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
 
     const next = clone(adminData);
     const cls = next.classes.find((c) => c.id === currentClass.id);
+    const usedSlugs = new Set(
+      (cls.subjects || []).map((s) => String(s.slug || slugify(s.name, '')).toLowerCase()).filter(Boolean)
+    );
     entries.forEach((entry) => {
+      const baseSlug = slugify(entry.name, 'mapel');
+      let uniqueSubSlug = baseSlug;
+      let suffix = 2;
+      while (usedSlugs.has(uniqueSubSlug)) {
+        uniqueSubSlug = `${baseSlug}-${suffix++}`;
+      }
+      usedSlugs.add(uniqueSubSlug);
       cls.subjects.push({
         id: uid('subject'),
         name: entry.name,
+        slug: uniqueSubSlug,
         icon: entry.icon,
         color: normalizeHexColor(entry.color, '#0891B2'),
         description: '',
@@ -262,6 +294,10 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Badge tone="primary">{(sub.buttons || []).length} tombol</Badge>
                       <Badge tone="neutral" className="font-mono">
+                        #/class/{currentClass?.slug || slugify(currentClass?.name || '', '') || currentClass?.id}/
+                        {sub.slug || slugify(sub.name, '') || sub.id}
+                      </Badge>
+                      <Badge tone="neutral" className="font-mono">
                         {color}
                       </Badge>
                     </div>
@@ -283,6 +319,9 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
                     disabled={idx === subjects.length - 1}
                     onClick={() => handleMove(sub.id, 1)}
                   />
+                  <Button variant="outline" size="xs" icon={Copy} onClick={() => handleCopySubjectLink(sub)}>
+                    Salin Link
+                  </Button>
                   <Button
                     variant="secondary"
                     size="xs"
@@ -323,9 +362,35 @@ export function SubjectsPage({ selectedClassId, onSelectClass, onManageButtons, 
           <FormField label="Nama Mata Pelajaran" required>
             <Input
               value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setForm((prev) => ({
+                  ...prev,
+                  name: nextName,
+                  slug: !editing && !slugTouched ? slugify(nextName, '') : prev.slug
+                }));
+              }}
               maxLength={60}
               required
+            />
+          </FormField>
+          <FormField
+            label="Slug URL Mata Pelajaran"
+            help={`Tautan: #/class/${currentClass?.slug || slugify(currentClass?.name || '', 'kelas')}/${
+              trimText(form.slug, 80).toLowerCase() || slugify(form.name, 'mapel')
+            }`}
+          >
+            <Input
+              value={form.slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setForm((prev) => ({
+                  ...prev,
+                  slug: e.target.value.toLowerCase().replace(/\s+/g, '-')
+                }));
+              }}
+              placeholder="contoh: modul-atletik atau matematika"
+              maxLength={80}
             />
           </FormField>
           <div className="grid gap-4 sm:grid-cols-2">

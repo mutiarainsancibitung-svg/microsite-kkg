@@ -38,6 +38,10 @@ export function slugify(value, fallback = 'halaman-baru') {
     .slice(0, 80) || fallback;
 }
 
+export function isValidSlug(value) {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(value || '').trim().toLowerCase());
+}
+
 export function duplicateName(items, name, ignoredId) {
   const normalized = trimText(name, 200).toLocaleLowerCase('id-ID');
   return (items || []).some((item) => item.id !== ignoredId && trimText(item.name, 200).toLocaleLowerCase('id-ID') === normalized);
@@ -46,8 +50,18 @@ export function duplicateName(items, name, ignoredId) {
 export function validateClass(payload, classes, ignoredId) {
   const errors = [];
   const name = trimText(payload.name, 50);
+  const slug = String(payload.slug || '').trim().toLowerCase();
   if (!name) errors.push('Nama kelas wajib diisi.');
   if (duplicateName(classes, name, ignoredId)) errors.push('Nama kelas sudah digunakan.');
+  if (slug && !isValidSlug(slug)) {
+    errors.push('Slug kelas hanya boleh berisi huruf kecil, angka, dan tanda hubung (-).');
+  }
+  if (
+    slug &&
+    (classes || []).some((c) => c.id !== ignoredId && (c.slug || slugify(c.name, '')) === slug)
+  ) {
+    errors.push('Alamat slug kelas sudah digunakan kelas lain.');
+  }
   if (String(payload.description || '').trim().length > 300) errors.push('Deskripsi maksimal 300 karakter.');
   return errors;
 }
@@ -55,8 +69,18 @@ export function validateClass(payload, classes, ignoredId) {
 export function validateSubject(payload, subjects, ignoredId) {
   const errors = [];
   const name = trimText(payload.name, 60);
+  const slug = String(payload.slug || '').trim().toLowerCase();
   if (!name) errors.push('Nama mata pelajaran wajib diisi.');
   if (duplicateName(subjects, name, ignoredId)) errors.push('Mata pelajaran dengan nama yang sama sudah ada.');
+  if (slug && !isValidSlug(slug)) {
+    errors.push('Slug mata pelajaran hanya boleh berisi huruf kecil, angka, dan tanda hubung (-).');
+  }
+  if (
+    slug &&
+    (subjects || []).some((s) => s.id !== ignoredId && (s.slug || slugify(s.name, '')) === slug)
+  ) {
+    errors.push('Alamat slug mata pelajaran sudah digunakan di kelas ini.');
+  }
   return errors;
 }
 

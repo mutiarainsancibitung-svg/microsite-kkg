@@ -21,6 +21,7 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/class" element={<ClassMicrositePage />} />
                 <Route path="/class/:classId" element={<ClassMicrositePage />} />
+                <Route path="/class/:classId/:subjectSlug" element={<ClassMicrositePage />} />
                 <Route path="/home/:homeSlug" element={<ClassMicrositePage />} />
                 <Route path="/site/:slug" element={<SitePageView />} />
                 <Route path="/admin" element={<AdminDashboardPage initialAuthMode="login" />} />

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -20,7 +20,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { useToast } from '../../context/ToastContext';
 import { apiService } from '../../services/apiService';
 import { colorGradient, colorSoft, normalizeHexColor } from '../../services/colorUtils';
-import { isValidUrl } from '../../services/validation';
+import { isValidUrl, slugify } from '../../services/validation';
 import { PublicLayout } from '../../layouts/PublicLayout';
 import { Button } from '../../components/ui/Button';
 import { SearchInput } from '../../components/ui/FormControls';
@@ -37,8 +37,9 @@ function typeLabel(type) {
 }
 
 export function ClassMicrositePage() {
-  const { classId: paramClassId, homeSlug: paramHomeSlug } = useParams();
+  const { classId: paramClassId, subjectSlug: paramSubjectSlug, homeSlug: paramHomeSlug } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { publicData } = useAppData();
   const { toast } = useToast();
 
@@ -50,25 +51,65 @@ export function ClassMicrositePage() {
 
   const homeSlug = paramHomeSlug || searchParams.get('home_slug') || '';
   const classId = paramClassId || searchParams.get('id') || '';
+  const subjectSlug = paramSubjectSlug || searchParams.get('subject') || '';
 
   const context = useMemo(() => {
     const classes = publicData?.classes || [];
+    const matchBySlugOrId = (list, rawIdentifier, extraTextFn) => {
+      const raw = String(rawIdentifier || '').trim();
+      if (!raw) return null;
+      const lower = raw.toLowerCase();
+      const normalized = slugify(raw, '');
+      return (
+        list.find((item) => item.slug === raw || item.id === raw) ||
+        list.find(
+          (item) =>
+            String(item.slug || '').toLowerCase() === lower ||
+            String(item.id || '').toLowerCase() === lower
+        ) ||
+        (normalized
+          ? list.find(
+              (item) =>
+                slugify(item.slug || '', '') === normalized ||
+                (extraTextFn ? slugify(extraTextFn(item), '') === normalized : false)
+            )
+          : null) ||
+        null
+      );
+    };
+
     if (homeSlug) {
+      const normalizedHome = slugify(homeSlug, '');
       for (const cls of classes) {
         for (const sub of cls.subjects || []) {
-          const home = (sub.buttons || []).find(
-            (b) => b.nodeType === 'home' && b.slug === homeSlug && b.isActive
-          );
-          if (home) return { classItem: cls, subject: sub, home };
+          const activeHomes = (sub.buttons || []).filter((b) => b.nodeType === 'home' && b.isActive);
+          const home =
+            activeHomes.find((b) => b.slug === homeSlug) ||
+            activeHomes.find(
+              (b) =>
+                String(b.slug || '').toLowerCase() === homeSlug.toLowerCase() ||
+                (normalizedHome && slugify(b.slug || '', '') === normalizedHome)
+            );
+          if (home) return { classItem: cls, subject: sub, home, matchedSubject: sub };
         }
       }
-      return { classItem: null, subject: null, home: null };
+      return { classItem: null, subject: null, home: null, matchedSubject: null };
     }
-    const foundClass = classes.find((c) => c.id === classId) || null;
-    return { classItem: foundClass, subject: null, home: null };
-  }, [publicData, classId, homeSlug]);
 
-  const { classItem, subject: activeSubject, home: activeHome } = context;
+    const foundClass = matchBySlugOrId(classes, classId, (cls) => cls.name);
+    const matchedSubject =
+      foundClass && subjectSlug
+        ? matchBySlugOrId(foundClass.subjects || [], subjectSlug, (sub) => sub.name)
+        : null;
+    return { classItem: foundClass, subject: null, home: null, matchedSubject };
+  }, [publicData, classId, subjectSlug, homeSlug]);
+
+  const { classItem, subject: activeSubject, home: activeHome, matchedSubject } = context;
+  const canonicalClassSlug = classItem ? classItem.slug || slugify(classItem.name, '') || classItem.id : '';
+  const canonicalSubjectSlug = matchedSubject
+    ? matchedSubject.slug || slugify(matchedSubject.name, '') || matchedSubject.id
+    : '';
+  const classBasePath = canonicalClassSlug ? `/class/${encodeURIComponent(canonicalClassSlug)}` : '/';
 
   useEffect(() => {
     if (!classItem?.id) {
@@ -98,17 +139,79 @@ export function ClassMicrositePage() {
   }, [classItem]);
 
   useEffect(() => {
-    // Buka mapel pertama secara default agar tampak seperti Edma Single Course curriculum
-    if (classItem?.subjects?.length && Object.keys(openSubjects).length === 0) {
-      const first = [...classItem.subjects].sort((a, b) => Number(a.order || 0) - Number(b.order || 0))[0];
-      if (first) setOpenSubjects({ [first.id]: true });
+    if (homeSlug && activeHome?.slug && homeSlug !== activeHome.slug) {
+      navigate(`/home/${encodeURIComponent(activeHome.slug)}`, { replace: true });
+      return;
     }
-  }, [classItem]);
+    if (!classItem || homeSlug || !canonicalClassSlug) return;
+    const expectedPath = canonicalSubjectSlug
+      ? `/class/${encodeURIComponent(canonicalClassSlug)}/${encodeURIComponent(canonicalSubjectSlug)}`
+      : `/class/${encodeURIComponent(canonicalClassSlug)}`;
+    const needsClassRedirect = paramClassId && paramClassId !== canonicalClassSlug;
+    const needsSubjectRedirect =
+      Boolean(canonicalSubjectSlug) && paramSubjectSlug !== canonicalSubjectSlug;
+    const isQueryOnly = !paramClassId && Boolean(searchParams.get('id'));
+    if (needsClassRedirect || needsSubjectRedirect || isQueryOnly) {
+      navigate(expectedPath, { replace: true });
+    }
+  }, [
+    homeSlug,
+    activeHome,
+    classItem,
+    canonicalClassSlug,
+    canonicalSubjectSlug,
+    paramClassId,
+    paramSubjectSlug,
+    searchParams,
+    navigate
+  ]);
+
+  useEffect(() => {
+    // Buka mapel sesuai URL slug atau mapel pertama secara default
+    if (!classItem?.subjects?.length) return;
+    if (matchedSubject) {
+      setOpenSubjects((prev) => (prev[matchedSubject.id] ? prev : { ...prev, [matchedSubject.id]: true }));
+      return;
+    }
+    setOpenSubjects((prev) => {
+      if (Object.keys(prev).length > 0) return prev;
+      const first = [...classItem.subjects].sort((a, b) => Number(a.order || 0) - Number(b.order || 0))[0];
+      return first ? { [first.id]: true } : prev;
+    });
+  }, [classItem, matchedSubject]);
+
+  const canonicalUrl = useMemo(() => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (activeHome?.slug) {
+      return `${base}#/home/${encodeURIComponent(activeHome.slug)}`;
+    }
+    if (canonicalClassSlug && canonicalSubjectSlug) {
+      return `${base}#/class/${encodeURIComponent(canonicalClassSlug)}/${encodeURIComponent(canonicalSubjectSlug)}`;
+    }
+    if (canonicalClassSlug) {
+      return `${base}#/class/${encodeURIComponent(canonicalClassSlug)}`;
+    }
+    return window.location.href;
+  }, [activeHome, canonicalClassSlug, canonicalSubjectSlug]);
 
   const handleCopyUrl = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(canonicalUrl);
       toast('Tautan microsite berhasil disalin.', 'success');
+    } catch {
+      toast('Gagal menyalin tautan.', 'danger');
+    }
+  };
+
+  const handleCopySubjectUrl = async (sub) => {
+    if (!canonicalClassSlug || !sub) return;
+    const subSlug = sub.slug || slugify(sub.name, '') || sub.id;
+    const url = `${window.location.origin}${window.location.pathname}#/class/${encodeURIComponent(
+      canonicalClassSlug
+    )}/${encodeURIComponent(subSlug)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Tautan mapel "${sub.name}" berhasil disalin.`, 'success');
     } catch {
       toast('Gagal menyalin tautan.', 'danger');
     }
@@ -245,8 +348,13 @@ export function ClassMicrositePage() {
     }
     return [
       { label: 'Beranda', to: '/' },
-      { label: classItem.name, to: `/class/${encodeURIComponent(classItem.id)}` },
-      { label: activeSubject.name, to: `/class/${encodeURIComponent(classItem.id)}` },
+      { label: classItem.name, to: classBasePath },
+      {
+        label: activeSubject.name,
+        to: `${classBasePath}/${encodeURIComponent(
+          activeSubject.slug || slugify(activeSubject.name, '') || activeSubject.id
+        )}`
+      },
       ...chain.map((node) => ({ label: node.name, to: `/home/${encodeURIComponent(node.slug)}` }))
     ];
   }, [activeHome, activeSubject, classItem]);
@@ -370,7 +478,7 @@ export function ClassMicrositePage() {
                           ? `/home/${encodeURIComponent(
                               (activeSubject?.buttons || []).find((b) => b.id === activeHome.parentId)?.slug || ''
                             )}`
-                          : `/class/${encodeURIComponent(classItem.id)}`
+                          : classBasePath
                       }
                     >
                       <Button variant="outline" size="sm" icon={ArrowLeft}>
@@ -439,31 +547,44 @@ export function ClassMicrositePage() {
                       key={subject.id}
                       className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-corporate"
                     >
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => setOpenSubjects((prev) => ({ ...prev, [subject.id]: !prev[subject.id] }))}
-                        className="flex w-full items-center gap-3.5 p-5 text-left transition-colors hover:bg-slate-50/80"
-                      >
-                        <div
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-                          style={{ backgroundColor: colorSoft(subColor, 0.14), color: subColor }}
+                      <div className="flex items-center transition-colors hover:bg-slate-50/80">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenSubjects((prev) => ({ ...prev, [subject.id]: !prev[subject.id] }))}
+                          className="flex min-w-0 flex-1 items-center gap-3.5 p-5 text-left"
                         >
-                          <DynamicIcon value={subject.icon} className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate font-display text-base font-extrabold text-[#0B3B45]">
-                            {subject.name}
-                          </h3>
-                          <p className="mt-0.5 text-xs font-medium text-slate-500">
-                            {homeCount} Rumah • {activeButtons.length - homeCount} Isi Konten
-                          </p>
-                        </div>
-                        <ChevronDown
-                          className={`h-5 w-5 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                          style={{ color: subColor }}
-                        />
-                      </button>
+                          <div
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: colorSoft(subColor, 0.14), color: subColor }}
+                          >
+                            <DynamicIcon value={subject.icon} className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate font-display text-base font-extrabold text-[#0B3B45]">
+                              {subject.name}
+                            </h3>
+                            <p className="mt-0.5 text-xs font-medium text-slate-500">
+                              {homeCount} Rumah • {activeButtons.length - homeCount} Isi Konten
+                            </p>
+                          </div>
+                          <ChevronDown
+                            className={`h-5 w-5 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                            style={{ color: subColor }}
+                          />
+                        </button>
+                        {canonicalClassSlug && (subject.slug || subject.id) && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopySubjectUrl(subject)}
+                            title={`Salin tautan ${subject.name}`}
+                            aria-label={`Salin tautan ${subject.name}`}
+                            className="mr-4 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-[#0E8A8D]/40 hover:bg-[#F2FAF9] hover:text-[#0E8A8D]"
+                          >
+                            <Link2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
 
                       <AnimatePresence initial={false}>
                         {isOpen && (

@@ -1,7 +1,18 @@
 import { LIMITS, SCHEMA_VERSION } from '../config/constants';
 import { normalizeHexColor } from './colorUtils';
 import { gasClient } from './gasClient';
-import { normalizeTeacherRole } from './validation';
+import { normalizeTeacherRole, slugify } from './validation';
+
+function resolveUniqueSlug(rawOrName, usedSet, fallback) {
+  const base = slugify(rawOrName || fallback, fallback).slice(0, 72);
+  let candidate = base;
+  let suffix = 2;
+  while (usedSet.has(candidate)) {
+    candidate = `${base.slice(0, 65)}-${suffix++}`;
+  }
+  usedSet.add(candidate);
+  return candidate;
+}
 
 export function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -128,9 +139,11 @@ export function normalizeAppData(data) {
     safe.pendingRegistrationsCount ?? safe.registrations.filter((r) => r.status === 'pending').length
   );
   safe.classes = Array.isArray(safe.classes) ? safe.classes : [];
+  const usedClassSlugs = new Set();
   safe.classes.forEach((cls, ci) => {
     cls.id = String(cls.id || uid('class'));
     cls.name = String(cls.name || 'Kelas');
+    cls.slug = resolveUniqueSlug(cls.slug || cls.name, usedClassSlugs, `kelas-${ci + 1}`);
     cls.homeroomTeacherId = String(cls.homeroomTeacherId || '');
     cls.teacher = String(cls.teacher || '');
     cls.academicYear = String(cls.academicYear || '');
@@ -140,9 +153,11 @@ export function normalizeAppData(data) {
     cls.order = Number(cls.order || ci + 1);
     cls.updatedAt = String(cls.updatedAt || now);
     cls.subjects = Array.isArray(cls.subjects) ? cls.subjects : [];
+    const usedSubSlugs = new Set();
     cls.subjects.forEach((sub, si) => {
       sub.id = String(sub.id || uid('subject'));
       sub.name = String(sub.name || 'Mata Pelajaran');
+      sub.slug = resolveUniqueSlug(sub.slug || sub.name, usedSubSlugs, `mapel-${si + 1}`);
       sub.description = String(sub.description || '');
       sub.icon = String(sub.icon || 'lucide:BookOpen');
       sub.color = normalizeHexColor(sub.color, '#2BB673');

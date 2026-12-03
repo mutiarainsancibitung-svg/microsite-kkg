@@ -4,6 +4,7 @@ import {
   ArrowUp,
   BookOpen,
   Building2,
+  Copy,
   CopyPlus,
   Eye,
   Pencil,
@@ -22,7 +23,7 @@ import {
   uid
 } from '../../services/apiService';
 import { colorSoft, normalizeHexColor } from '../../services/colorUtils';
-import { trimText, validateClass } from '../../services/validation';
+import { slugify, trimText, validateClass } from '../../services/validation';
 import { CLASS_ICON_PRESETS, CORPORATE_PALETTE } from '../../config/palette';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -46,11 +47,13 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     name: '',
+    slug: '',
     academicYear: '',
     icon: 'lucide:GraduationCap',
     color: '#0E8A8D',
     description: ''
   });
+  const [slugTouched, setSlugTouched] = useState(false);
   const [formError, setFormError] = useState('');
   const [previewClass, setPreviewClass] = useState(null);
   const [confirmState, setConfirmState] = useState({ open: false });
@@ -61,12 +64,23 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
     const q = search.trim().toLocaleLowerCase('id-ID');
     return accessible.filter((c) => {
       const hr = getHomeroomTeacher(adminData, c);
-      return [c.name, hr?.name || c.teacher, c.academicYear, c.description]
+      return [c.name, c.slug, hr?.name || c.teacher, c.academicYear, c.description]
         .join(' ')
         .toLocaleLowerCase('id-ID')
         .includes(q);
     });
   }, [accessible, adminData, search]);
+
+  const handleCopyClassLink = async (cls) => {
+    const classSlug = cls.slug || slugify(cls.name, '') || cls.id;
+    const url = `${window.location.origin}${window.location.pathname}#/class/${encodeURIComponent(classSlug)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Tautan kelas "${cls.name}" berhasil disalin.`, 'success');
+    } catch {
+      toast('Gagal menyalin tautan.', 'danger');
+    }
+  };
 
   const openForm = (cls = null) => {
     if (!cls && !isSuperAdmin) {
@@ -77,11 +91,13 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
     const count = (adminData?.classes || []).length;
     setForm({
       name: cls?.name || '',
+      slug: cls?.slug || (cls?.name ? slugify(cls.name, '') : ''),
       academicYear: cls?.academicYear || '2026/2027',
       icon: cls?.icon || CLASS_ICON_PRESETS[count % CLASS_ICON_PRESETS.length],
       color: normalizeHexColor(cls?.color, CORPORATE_PALETTE[count % CORPORATE_PALETTE.length]),
       description: cls?.description || ''
     });
+    setSlugTouched(Boolean(cls));
     setFormError('');
     setModalOpen(true);
   };
@@ -92,8 +108,11 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const name = trimText(form.name, 50);
+    const rawSlug = trimText(form.slug, 80).toLowerCase();
     const payload = {
-      name: trimText(form.name, 50),
+      name,
+      slug: rawSlug || slugify(name, 'kelas'),
       academicYear: trimText(form.academicYear, 20),
       icon: form.icon || 'lucide:GraduationCap',
       color: normalizeHexColor(form.color, '#0E8A8D'),
@@ -141,17 +160,46 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
     const copy = clone(cls);
     copy.id = uid('class');
     copy.name = `${cls.name} — Salinan`;
+    const usedClassSlugs = new Set(
+      (next.classes || []).map((c) => String(c.slug || slugify(c.name, '')).toLowerCase()).filter(Boolean)
+    );
+    const baseClassSlug = slugify(copy.name, 'kelas');
+    let nextClassSlug = baseClassSlug;
+    let suffix = 2;
+    while (usedClassSlugs.has(nextClassSlug)) {
+      nextClassSlug = `${baseClassSlug}-${suffix++}`;
+    }
+    copy.slug = nextClassSlug;
     copy.teacher = '';
     copy.homeroomTeacherId = '';
     copy.order = next.classes.length + 1;
     copy.updatedAt = nowIso();
+    const usedHomeSlugs = new Set();
+    (next.classes || []).forEach((c) =>
+      (c.subjects || []).forEach((s) =>
+        (s.buttons || []).forEach((b) => {
+          if (b.nodeType === 'home' && b.slug) usedHomeSlugs.add(String(b.slug).toLowerCase());
+        })
+      )
+    );
     (copy.subjects || []).forEach((sub) => {
       sub.id = uid('subject');
+      sub.slug = sub.slug || slugify(sub.name, 'mapel');
       const idMap = new Map();
       (sub.buttons || []).forEach((b) => {
-        const nid = uid('btn');
+        const nid = uid(b.nodeType === 'home' ? 'home' : 'btn');
         idMap.set(b.id, nid);
         b.id = nid;
+        if (b.nodeType === 'home') {
+          const baseHomeSlug = slugify(b.slug ? `${b.slug}-salinan` : `${copy.slug}-${b.name}`, 'rumah');
+          let nextHomeSlug = baseHomeSlug;
+          let hIdx = 2;
+          while (usedHomeSlugs.has(nextHomeSlug)) {
+            nextHomeSlug = `${baseHomeSlug}-${hIdx++}`;
+          }
+          usedHomeSlugs.add(nextHomeSlug);
+          b.slug = nextHomeSlug;
+        }
       });
       (sub.buttons || []).forEach((b) => {
         b.parentId = b.parentId && idMap.has(b.parentId) ? idMap.get(b.parentId) : '';
@@ -255,6 +303,9 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Badge tone="primary">{subCount} mapel</Badge>
                       <Badge tone="cyan">{linkCount} tautan</Badge>
+                      <Badge tone="neutral" className="font-mono">
+                        #/class/{cls.slug || slugify(cls.name, '') || cls.id}
+                      </Badge>
                       {isSuperAdmin && <Badge tone="neutral">{assignedCount} guru mengakses</Badge>}
                     </div>
                   </div>
@@ -291,6 +342,9 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
                   </Button>
                   <Button variant="outline" size="xs" icon={Eye} onClick={() => setPreviewClass(cls)}>
                     Pratinjau
+                  </Button>
+                  <Button variant="outline" size="xs" icon={Copy} onClick={() => handleCopyClassLink(cls)}>
+                    Salin Link
                   </Button>
                   <Button variant="ghost" size="xs" icon={Pencil} onClick={() => openForm(cls)}>
                     Edit
@@ -332,7 +386,14 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
             <FormField label="Nama Kelas" required>
               <Input
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    name: nextName,
+                    slug: !editing && !slugTouched ? slugify(nextName, '') : prev.slug
+                  }));
+                }}
                 placeholder="Contoh: Kelas X-A Unggulan"
                 maxLength={50}
                 required
@@ -346,6 +407,25 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
                 maxLength={20}
               />
             </FormField>
+            <div className="sm:col-span-2">
+              <FormField
+                label="Slug URL Microsite"
+                help={`Tautan: #/class/${trimText(form.slug, 80).toLowerCase() || slugify(form.name, 'kelas')}`}
+              >
+                <Input
+                  value={form.slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setForm((prev) => ({
+                      ...prev,
+                      slug: e.target.value.toLowerCase().replace(/\s+/g, '-')
+                    }));
+                  }}
+                  placeholder="contoh: pjok atau x-a-unggulan"
+                  maxLength={80}
+                />
+              </FormField>
+            </div>
             <IconPickerField label="Ikon Kelas" value={form.icon} onChange={(icon) => setForm({ ...form, icon })} />
             <ColorPickerField label="Warna Aksen" value={form.color} onChange={(color) => setForm({ ...form, color })} />
           </div>
@@ -370,7 +450,7 @@ export function ClassesPage({ onSelectClassAndGo, triggerNewClassRef }) {
         {previewClass && (
           <iframe
             title="Pratinjau Kelas"
-            src={`#/class/${encodeURIComponent(previewClass.id)}`}
+            src={`#/class/${encodeURIComponent(previewClass.slug || slugify(previewClass.name, '') || previewClass.id)}`}
             className="h-[70vh] w-full rounded-xl border border-slate-200 bg-white"
           />
         )}
